@@ -255,19 +255,22 @@ export function solveGearbox(model: GearboxModel): GearboxResult {
     }
     let py: BeamResult, pz: BeamResult;
     try {
-      py = solveBeam({ length: L, EI, supports, loads: loadsY });
-      pz = solveBeam({ length: L, EI, supports, loads: loadsZ });
+      // loads, supports and shoulders are exact key points of the beam solution; between them a coarser
+      // station spacing is plenty for a shaft and keeps dragging responsive
+      py = solveBeam({ length: L, EI, supports, loads: loadsY }, { maxStationFraction: 1 / 60 });
+      pz = solveBeam({ length: L, EI, supports, loads: loadsZ }, { maxStationFraction: 1 / 60 });
     } catch (e) { return { ...base, error: (e as Error).message }; }
 
     // stations: an even grid plus both sides of every shoulder, gear and bearing
     const xs = new Set<number>();
-    for (let i = 0; i <= 120; i++) xs.add((L * i) / 120);
+    for (let i = 0; i <= 60; i++) xs.add((L * i) / 60);
     const shoulders: number[] = [];
     pos = 0;
     s.segs.slice(0, -1).forEach((seg) => { pos += seg.len; shoulders.push(pos); xs.add(pos); });
     onShaft.forEach((g) => xs.add(local(g.x)));
     radial.forEach((b) => xs.add(local(b.x)));
     const Su = mat.Su, Sy = mat.Sy;
+    const seByDiameter = new Map<number, number>();
     const stations: ShaftStation[] = [...xs].sort((a, b) => a - b).map((x) => {
       const d = shaftDiameterAt(s, s.x0 + x);
       const M = Math.hypot(sampleAt(py, py.M, x), sampleAt(pz, pz.M, x));
@@ -276,7 +279,8 @@ export function solveGearbox(model: GearboxModel): GearboxResult {
       const sigma = (32 * M) / (Math.PI * d ** 3), tau = (16 * T) / (Math.PI * d ** 3);
       const notch = shoulders.some((q) => Math.abs(q - x) < 1e-9) || onShaft.some((g) => Math.abs(local(g.x) - x) <= g.b / 2 + 1e-9);
       const Kf = notch ? model.Kf : 1;
-      const Se = enduranceLimit(mat, { surface: 'machined', diameter: d, reliability: 99 }).Se;
+      let Se = seByDiameter.get(d);
+      if (Se === undefined) { Se = enduranceLimit(mat, { surface: 'machined', diameter: d, reliability: 99 }).Se; seByDiameter.set(d, Se); }
       // rotating shaft: bending fully reversed, torque steady (DE-Goodman)
       const denom = (Kf * sigma) / Se + (Math.sqrt(3) * Kf * tau) / Su;
       const vm = Math.hypot(sigma, Math.sqrt(3) * tau);

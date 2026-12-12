@@ -5,9 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Toolbox Calculations</title>
+    <!-- Painted before any script runs, so the window never flashes white while the app starts. -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #1b2026; color: #8894a0; font: 13px system-ui, sans-serif; }
+      .boot-bar { height: 32px; background: #20262d; border-bottom: 1px solid #171b20; display: flex; align-items: center; padding: 0 10px; font-weight: 600; color: #dfe6ec; }
+      .boot-strip { height: 62px; background: #2a3038; border-bottom: 1px solid #171b20; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-bar">Toolbox Calculations</div><div class="boot-strip"></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

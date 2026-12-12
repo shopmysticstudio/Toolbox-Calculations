@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('http://localhost:5173/');
+  await page.goto((process.env.TBX_URL || 'http://localhost:5173/'));
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${__dirname}/../shots/${name}.png` });
   if (errors.length) console.log('ERRORS:\n' + errors.join('\n'));

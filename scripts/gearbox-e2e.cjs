@@ -8,7 +8,7 @@ const fs = require('fs');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('http://localhost:5173/');
+  await page.goto((process.env.TBX_URL || 'http://localhost:5173/'));
   await page.locator('.tree.project li', { hasText: 'Two-stage reducer' }).click();
   await page.waitForSelector('.canvas svg [data-id]');
   const log = (k, v) => console.log(k.padEnd(44), v);

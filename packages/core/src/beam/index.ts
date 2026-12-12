@@ -238,12 +238,26 @@ export function solveBeam(model: BeamModel, opts: { maxStationFraction?: number 
   // ---- stations ---------------------------------------------------------------
   // Between nodes, slope and deflection come from integrating M/EI twice, starting from the
   // exact nodal values. M is at most cubic there, so 3-point Gauss integration is exact.
-  const G = [[-Math.sqrt(0.6), 5 / 9], [0, 8 / 9], [Math.sqrt(0.6), 5 / 9]];
+  const G0 = Math.sqrt(0.6);
   const gauss = (fn: (x: number) => number, a: number, b: number) => {
     const c = (a + b) / 2, hw = (b - a) / 2;
-    let sum = 0;
-    for (const [t, w] of G) sum += w * fn(c + hw * t);
-    return sum * hw;
+    return ((5 / 9) * fn(c - hw * G0) + (8 / 9) * fn(c) + (5 / 9) * fn(c + hw * G0)) * hw;
+  };
+  // Bending moment just right of x. Same sums as `internal`, without the shear and without
+  // allocating: this runs a dozen times per station inside the double integration.
+  const momentAt = (x: number) => {
+    const lim = x + EPS * L;
+    let M = 0;
+    for (let i = 0; i < pointForces.length; i++) { const p = pointForces[i]; if (p.x <= lim) M += p.F * (x - p.x); }
+    for (let i = 0; i < couples.length; i++) if (couples[i].x <= lim) M -= couples[i].M;
+    for (let i = 0; i < dists.length; i++) {
+      const l = dists[i];
+      if (x <= l.x0) continue;
+      const b = Math.min(x, l.x1), len = b - l.x0;
+      const wa = l.w0, wb = wAt(l, b);
+      M += wa * len * (x - (l.x0 + len / 2)) + (((wb - wa) * len) / 2) * (x - (l.x0 + (2 * len) / 3));
+    }
+    return M;
   };
 
   const jumps = new Set<number>();
@@ -259,7 +273,7 @@ export function solveBeam(model: BeamModel, opts: { maxStationFraction?: number 
   for (let e = 0; e < nodes.length - 1; e++) {
     const xa = nodes[e], xb = nodes[e + 1];
     const EI = eiAt(model, (xa + xb) / 2);
-    const curvature = (x: number) => internal(x, 1)[1] / EI;
+    const curvature = (x: number) => momentAt(x) / EI;
     const n = Math.max(1, Math.ceil((xb - xa) / step - 1e-9));
     let x0 = xa, slope = u[2 * e + 1], defl = u[2 * e];
     push(xa, 1, slope, defl);

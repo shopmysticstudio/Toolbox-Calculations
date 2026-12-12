@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  await page.goto('http://localhost:5173/');
+  await page.goto((process.env.TBX_URL || 'http://localhost:5173/'));
   await page.waitForSelector('.canvas svg.drawing');
   await page.screenshot({ path: 'shots/final-beam.png' });
   await page.locator('.tree.project li', { hasText: 'Actuator push rod' }).click();

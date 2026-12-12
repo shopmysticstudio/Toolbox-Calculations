@@ -9,7 +9,7 @@ const { unzipSync, strFromU8 } = require('../app/node_modules/fflate');
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('http://localhost:5173/');
+  await page.goto((process.env.TBX_URL || 'http://localhost:5173/'));
   await page.waitForSelector('.canvas svg');
   const log = (k, v) => console.log(k.padEnd(40), v);
   const tree = async () => (await page.locator('.tree.project li').allInnerTexts()).map((t) => t.replace(/\s*⋯\s*/, '').trim()).join(' | ');

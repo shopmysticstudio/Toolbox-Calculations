@@ -18,7 +18,8 @@
         "minWidth": 380,
         "minHeight": 560,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "backgroundColor": "#1b2026"
       }
     ],
     "security": {

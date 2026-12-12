@@ -240,4 +240,3 @@ textarea.notes:focus { border-color: var(--amber); }
   .print-root .foot { margin-top: 12pt; color: #555; font-size: 9pt; }
 }
 
-.boot { height: 100dvh; display: grid; place-items: center; color: var(--muted); background: var(--view); }

@@ -115,14 +115,16 @@ export default function Gearbox3D({ doc, scene, canvasRef }: { doc: GearboxDoc; 
     const fill = new THREE.DirectionalLight(0x9fc4e0, 0.9); fill.position.set(-1, 0.8, 0.5); world.add(fill);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    let raf = 0, last = performance.now();
-    const resize = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+    let raf = 0, last = performance.now(), dirty = true;
+    const resize = () => { const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true; };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     resize();
+    controls.addEventListener('change', () => { dirty = true; });
     const frame = (first: boolean) => {
       const built = live.current?.built;
       if (!built) return;
+      dirty = true;
       if (first) {
         const c = built.box.getCenter(new THREE.Vector3()), size = built.box.getSize(new THREE.Vector3()).length();
         controls.target.copy(c);
@@ -131,14 +133,19 @@ export default function Gearbox3D({ doc, scene, canvasRef }: { doc: GearboxDoc; 
       }
     };
     live.current = { world, frame };
+    // Draw only when something changed: the gears turned, the camera moved, or the parts were rebuilt.
+    // A paused, untouched view costs nothing.
     const tick = (now: number) => {
       const ui = useGearboxUi.getState();
-      if (ui.playing) clock.current += ((now - last) / 1000) * ui.playRate;
+      if (ui.playing) { clock.current += ((now - last) / 1000) * ui.playRate; dirty = true; }
       last = now;
-      const built = live.current?.built;
-      if (built) for (const s of built.spinners) s.obj.rotation.x = s.phase + shaftAngle(sceneRef.current, s.speed, clock.current, 1);
-      controls.update();
-      renderer.render(world, camera);
+      controls.update(); // may raise 'change' while damping settles
+      if (dirty) {
+        dirty = false;
+        const built = live.current?.built;
+        if (built) for (const s of built.spinners) s.obj.rotation.x = s.phase + shaftAngle(sceneRef.current, s.speed, clock.current, 1);
+        renderer.render(world, camera);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

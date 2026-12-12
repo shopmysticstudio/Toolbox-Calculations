@@ -29,7 +29,8 @@ export function GearboxCanvas({ analysis, units, snap }: { analysis: GearboxAnal
   const lay = camera ? cameraLayout(camera) : fit;
   const cam = camera ?? { x: fit.sx(0), y: fit.sy(0), k: fit.k };
   const camRef = useRef(cam); camRef.current = cam;
-  const scene = useMemo(() => endScene(doc, analysis), [doc, analysis]);
+  // tooth outlines are only needed by the end and 3D views; skip the work while editing the section
+  const scene = useMemo(() => (view === 'section' ? null : endScene(doc, analysis)), [doc, analysis, view]);
 
   const zoomAt = (px: number, py: number, factor: number, from = camRef.current) => {
     const k = Math.max(150, Math.min(40000, from.k * factor));
@@ -123,7 +124,7 @@ export function GearboxCanvas({ analysis, units, snap }: { analysis: GearboxAnal
   };
 
   const centreZoom = (f: number) => zoomAt(size.w / 2, size.h / 2, f);
-  const endLay = endLayout(scene, size.w, size.h, size.w < 640 ? 18 : 48);
+  const endLay = scene ? endLayout(scene, size.w, size.h, size.w < 640 ? 18 : 48) : null;
   const scale = lay.k / 3779.5; // screen px per metre at 96 dpi is 1:1
 
   return (
@@ -135,13 +136,13 @@ export function GearboxCanvas({ analysis, units, snap }: { analysis: GearboxAnal
           <GearboxDrawing doc={doc} analysis={analysis} lay={lay} units={units} selection={selection} interactive />
         </svg>
       )}
-      {view === 'end' && (
+      {view === 'end' && scene && endLay && (
         <svg className="drawing t-cad" width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`}
           onPointerDown={(e) => select(((e.target as Element).closest('[data-id]') as SVGElement | null)?.dataset.id ?? null)}>
           <EndView scene={scene} lay={endLay} selection={selection} interactive playing={playing} rate={playRate} />
         </svg>
       )}
-      {view === '3d' && <Suspense fallback={<div className="canvas-msg">Loading the 3D view…</div>}><Gearbox3D doc={doc} scene={scene} canvasRef={canvas3d} /></Suspense>}
+      {view === '3d' && scene && <Suspense fallback={<div className="canvas-msg">Loading the 3D view…</div>}><Gearbox3D doc={doc} scene={scene} canvasRef={canvas3d} /></Suspense>}
       <div className="canvas-bar left"><Segmented value={view} options={VIEWS} onChange={(v) => set({ view: v })} /></div>
       {view === 'section' && (
         <div className="canvas-bar right">

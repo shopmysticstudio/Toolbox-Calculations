@@ -1,4 +1,3 @@
-import { strToU8, zipSync } from 'fflate';
 import type { UnitSystemId } from '@tbx/core';
 import { folderSubtree, isProject, type Item, type Project } from '../state/workspace';
 import { openTextFile, safeName, saveBlob, saveText } from './files';
@@ -25,7 +24,8 @@ export async function openProjectOrItemFile(): Promise<{ project?: Project; item
  * Zip of a whole project, one folder or one calculation: the folder structure with each
  * calculation's .tbx file, its notes as Markdown and its drawing sheet as SVG.
  */
-export function exportZip(p: Project, scope: { folderId?: string; itemId?: string }, figure: (item: Item, system: UnitSystemId) => string | null, system: UnitSystemId) {
+export async function exportZip(p: Project, scope: { folderId?: string; itemId?: string }, figure: (item: Item, system: UnitSystemId) => string | null, system: UnitSystemId) {
+  const { strToU8, zipSync } = await import('fflate'); // only needed here, so not part of startup
   const files: Record<string, Uint8Array> = {};
   const folderPath = (id: string | null): string => {
     const parts: string[] = [];

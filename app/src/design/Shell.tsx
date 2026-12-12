@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { Icon } from './icons';
 import { PanelHead } from './ui';
 import { useSettings } from '../state/settings';
@@ -114,8 +115,13 @@ function newItemOf(kind: ItemKind, folderId: string | null, example = false): It
   return makeItem(kind, doc.name, doc, folderId);
 }
 
+/** Everything the project tree shows. Document edits do not change it, so the tree is not redrawn while dragging. */
+const treeShape = (p: Project) => `${p.name}|${p.folders.map((f) => `${f.id}:${f.name}:${f.parentId}`).join(',')}|${p.items.map((i) => `${i.id}:${i.name}:${i.kind}:${i.folderId}`).join(',')}`;
+
 function ProjectTree() {
-  const ws = useWorkspace();
+  useWorkspace((s) => treeShape(s.project));
+  const activeId = useWorkspace((s) => s.activeId);
+  const ws = { ...useWorkspace.getState(), activeId };
   const system = useSettings((s) => s.system);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -145,8 +151,8 @@ function ProjectTree() {
       <Menu className="row-more" label={`Actions for ${item.name}`} trigger="⋯" items={[
         { label: 'Rename', run: () => setRenaming(item.id) },
         ...moveTargets(item),
-        { label: 'Export as zip', separatorBefore: true, run: () => exportZip(p, { itemId: item.id }, itemFigure, system) },
-        { label: 'Save calculation file', run: () => saveItemFile(item) },
+        { label: 'Export as zip', separatorBefore: true, run: () => exportZip(useWorkspace.getState().project, { itemId: item.id }, itemFigure, system) },
+        { label: 'Save calculation file', run: () => { const now = useWorkspace.getState().project.items.find((i) => i.id === item.id); if (now) saveItemFile(now); } },
         { label: 'Delete', separatorBefore: true, run: () => confirmAction({ title: `Delete "${item.name}"?`, body: 'The calculation, its notes and its saved versions are removed from this project.', action: 'Delete', run: () => ws.deleteItem(item.id) }) },
       ]} />
     </li>
@@ -163,7 +169,7 @@ function ProjectTree() {
           <Menu className="row-more" label={`Actions for ${f.name}`} trigger="⋯" items={[
             ...addMenu(f.id),
             { label: 'Rename', separatorBefore: true, run: () => setRenaming(f.id) },
-            { label: 'Export folder as zip', run: () => exportZip(p, { folderId: f.id }, itemFigure, system) },
+            { label: 'Export folder as zip', run: () => exportZip(useWorkspace.getState().project, { folderId: f.id }, itemFigure, system) },
             { label: 'Delete folder', separatorBefore: true, run: () => (count || p.folders.some((q) => q.parentId === f.id)
               ? confirmAction({ title: `Delete folder "${f.name}"?`, body: 'Everything inside it is removed from this project, including saved versions.', action: 'Delete folder', run: () => ws.deleteFolder(f.id) })
               : ws.deleteFolder(f.id)) },
@@ -188,8 +194,10 @@ function ProjectTree() {
 
 // ---- notes and versions --------------------------------------------------------
 
-function NotesView({ item }: { item: Item }) {
+function NotesView() {
+  const item = useWorkspace(activeItem);
   const setNotes = useWorkspace((s) => s.setNotes);
+  if (!item) return null;
   return (
     <div className="page">
       <div className="page-inner">
@@ -203,9 +211,11 @@ function NotesView({ item }: { item: Item }) {
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-function VersionsView({ item }: { item: Item }) {
+function VersionsView() {
+  const item = useWorkspace(activeItem);
   const { saveVersion, rewind, deleteVersion } = useWorkspace.getState();
   const [label, setLabel] = useState('');
+  if (!item) return null;
   const save = () => { saveVersion(label); setLabel(''); notify('Version saved'); };
   const unsaved = !item.versions[0] || item.versions[0].doc !== item.doc || item.versions[0].notes !== item.notes;
   return (
@@ -252,44 +262,52 @@ type Tab = 'view' | 'notes' | 'versions';
 
 export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right, status }: ShellProps) {
   const { system, setSystem } = useSettings();
-  const ws = useWorkspace();
-  const item = useWorkspace(activeItem);
+  // Subscribe only to what the frame shows. Editing a drawing changes the open document many times
+  // a second; none of that should redraw the title bar, menus or project tree.
+  const ws = useWorkspace.getState();
+  const activeId = useWorkspace((s) => s.activeId);
+  const head = useWorkspace(useShallow((s) => {
+    const i = activeItem(s);
+    return { projectId: s.project.id, projectName: s.project.name, itemName: i?.name ?? null, hasNotes: !!i?.notes.trim(), versions: i?.versions.length ?? 0 };
+  }));
+  const others = useWorkspace(useShallow((s) => s.projects.filter((q) => q.id !== s.project.id).slice(0, 8).map((q) => `${q.id}\n${q.name}`)));
   const notice = useNotice((s) => s.text);
   const [tab, setTab] = useState<Tab>('view');
-  const p = ws.project;
+  const hasItem = head.itemName !== null;
+  const live = () => useWorkspace.getState();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (item) { ws.saveVersion(''); notify('Version saved'); } }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (activeItem(live())) { live().saveVersion(''); notify('Version saved'); } }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [item, ws]);
+  }, []);
 
-  // on a phone the project list sits below the drawing: bring the drawing back after a pick
-  useEffect(() => { window.scrollTo({ top: 0 }); setTab('view'); }, [ws.activeId]);
+  // bring the drawing back when another calculation is opened
+  useEffect(() => { window.scrollTo({ top: 0 }); setTab('view'); }, [activeId]);
 
   const openFile = async () => {
     try {
       const f = await openProjectOrItemFile();
       if (f?.project) { ws.importProject(f.project); notify(`Opened project ${f.project.name}`); }
-      else if (f?.item) { ws.addItem(makeItem(f.item.kind, f.item.name, f.item.doc, item?.folderId ?? null)); if (f.item.notes) ws.setNotes(f.item.notes); notify(`Added ${f.item.name} to this project`); }
+      else if (f?.item) { ws.addItem(makeItem(f.item.kind, f.item.name, f.item.doc, activeItem(live())?.folderId ?? null)); if (f.item.notes) ws.setNotes(f.item.notes); notify(`Added ${f.item.name} to this project`); }
     } catch (e) { notify((e as Error).message); }
   };
   const first = (Object.keys(KINDS) as ItemKind[])[0];
   const projectMenu: MenuItem[] = [
     { label: 'New project', run: () => ws.newProject('New project', newItemOf(first, null)) },
     { label: 'Open project or calculation file…', run: openFile },
-    { label: 'Save project file', hint: '.tbxproj', run: () => saveProjectFile(p) },
-    { label: 'Export project as zip', run: () => exportZip(p, {}, itemFigure, system) },
-    ...ws.projects.filter((s) => s.id !== p.id).slice(0, 8).map((s, i): MenuItem => ({ label: `Switch to ${s.name}`, separatorBefore: i === 0, run: () => void ws.switchProject(s.id) })),
-    { label: 'Delete this project…', separatorBefore: true, disabled: ws.projects.length < 2, run: () => confirmAction({
-      title: `Delete project "${p.name}"?`, body: 'All its calculations, notes and versions are removed from this device. Save a project file first if you may need it again.', action: 'Delete project',
-      run: async () => { const other = ws.projects.find((s) => s.id !== p.id); await ws.deleteProject(p.id); if (other) await ws.switchProject(other.id); } }) },
+    { label: 'Save project file', hint: '.tbxproj', run: () => saveProjectFile(live().project) },
+    { label: 'Export project as zip', run: () => exportZip(live().project, {}, itemFigure, system) },
+    ...others.map((o, i): MenuItem => { const [id, name] = o.split('\n'); return { label: `Switch to ${name}`, separatorBefore: i === 0, run: () => void ws.switchProject(id) }; }),
+    { label: 'Delete this project…', separatorBefore: true, disabled: others.length < 1, run: () => confirmAction({
+      title: `Delete project "${head.projectName}"?`, body: 'All its calculations, notes and versions are removed from this device. Save a project file first if you may need it again.', action: 'Delete project',
+      run: async () => { const other = others[0]?.split('\n')[0]; await ws.deleteProject(head.projectId); if (other) await ws.switchProject(other); } }) },
   ];
   const itemMenu: MenuItem[] = [
-    { label: 'Save version', hint: 'Ctrl+S', disabled: !item, run: () => { ws.saveVersion(''); notify('Version saved'); } },
-    { label: 'Save calculation file', hint: '.tbx', disabled: !item, run: () => item && saveItemFile(item) },
+    { label: 'Save version', hint: 'Ctrl+S', disabled: !hasItem, run: () => { ws.saveVersion(''); notify('Version saved'); } },
+    { label: 'Save calculation file', hint: '.tbx', disabled: !hasItem, run: () => { const i = activeItem(live()); if (i) saveItemFile(i); } },
     ...fileMenu,
   ];
 
@@ -299,7 +317,7 @@ export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right
         <span className="brand">Toolbox Calculations</span>
         <Menu trigger="Project" items={projectMenu} align="left" />
         <Menu trigger="File" items={itemMenu} align="left" />
-        <span className="doc"><ProjectName project={p} /> {item && <><i>/</i> {item.name}</>}</span>
+        <span className="doc"><ProjectName name={head.projectName} /> {hasItem && <><i>/</i> {head.itemName}</>}</span>
         {notice && <span className="notice" role="status">{notice}</span>}
         <div className="unit-toggle" role="group" aria-label="Units">
           <button aria-pressed={system === 'metric'} onClick={() => setSystem('metric')}>mm, N</button>
@@ -311,11 +329,11 @@ export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right
       <section className="viewport">
         <div className="vtabs">
           <button aria-pressed={tab === 'view'} onClick={() => setTab('view')}>{viewLabel}</button>
-          <button aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>Notes{item?.notes.trim() ? ' •' : ''}</button>
-          <button aria-pressed={tab === 'versions'} onClick={() => setTab('versions')}>Versions{item?.versions.length ? ` (${item.versions.length})` : ''}</button>
+          <button aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>Notes{head.hasNotes ? ' •' : ''}</button>
+          <button aria-pressed={tab === 'versions'} onClick={() => setTab('versions')}>Versions{head.versions ? ` (${head.versions})` : ''}</button>
           {tab === 'view' && <span className="hint">{hint}</span>}
         </div>
-        {tab === 'view' || !item ? viewport : tab === 'notes' ? <NotesView item={item} /> : <VersionsView item={item} />}
+        {tab === 'view' || !hasItem ? viewport : tab === 'notes' ? <NotesView /> : <VersionsView />}
       </section>
       <aside className="side right">{right}</aside>
       <footer className="status">{status}</footer>
@@ -324,11 +342,11 @@ export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right
   );
 }
 
-function ProjectName({ project }: { project: Project }) {
+function ProjectName({ name }: { name: string }) {
   const rename = useWorkspace((s) => s.renameProject);
   const [editing, setEditing] = useState(false);
-  if (editing) return <RenameInput value={project.name} onDone={(v) => { setEditing(false); if (v) rename(v); }} />;
-  return <button className="plain-name" title="Rename project" onClick={() => setEditing(true)}>{project.name}</button>;
+  if (editing) return <RenameInput value={name} onDone={(v) => { setEditing(false); if (v) rename(v); }} />;
+  return <button className="plain-name" title="Rename project" onClick={() => setEditing(true)}>{name}</button>;
 }
 
 /** Shown when the project has no calculation open. */

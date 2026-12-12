@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useMemo } from 'react';
 import {
   BEARINGS, BEARING_TYPE_LABELS, DEG, formatNumber, fromSI, GEAR_MATERIALS, shaftDiameterAt, shaftLength, STANDARD_MODULES_MM,
   type GbBearing, type GbGear, type GbShaft,
@@ -49,7 +49,8 @@ export function GearboxInspector({ doc, analysis, units }: { doc: GearboxDoc; an
   const patchBearing = (id: string, p: Partial<GbBearing>) => commit((d) => ({ ...d, bearings: d.bearings.map((b) => (b.id === id ? { ...b, ...p } : b)) }));
   const issues = (id?: string) => res.issues.filter((i) => (id ? i.id === id : !i.id)).map((i) => <div key={i.text} className={`msg${i.severity === 'error' ? ' bad' : ''}`}>{i.text}</div>);
   const shaftOptions = doc.shafts.map((s) => ({ value: s.id, label: s.name }));
-  const respace = needsRespace(doc) && <div className="row-actions"><button onClick={() => commit(respaceShafts)} title="Moves shaft axes so that gear pairs which nearly mesh sit at their exact centre distance">Re-space shafts to mesh</button></div>;
+  const offer = useMemo(() => needsRespace(doc), [doc.shafts, doc.gears, doc.inputShaftId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const respace = offer && <div className="row-actions"><button onClick={() => commit(respaceShafts)} title="Moves shaft axes so that gear pairs which nearly mesh sit at their exact centre distance">Re-space shafts to mesh</button></div>;
 
   if (!part) {
     return (

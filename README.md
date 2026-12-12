@@ -82,6 +82,10 @@ node scripts/rod-e2e.cjs
 node scripts/gb-3d.cjs
 ```
 
+The scripts use the dev server by default. To test a production build instead, run
+`pnpm --filter @tbx/app preview --port 4173` and set `TBX_URL=http://localhost:4173/`.
+`node scripts/perf.cjs` reports load time and the work done per drag step on that build.
+
 ## Windows app
 
 Needs Rust as well. On Windows:
