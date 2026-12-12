@@ -4,6 +4,8 @@ import type { Item, ItemKind } from '../state/workspace';
 import { beamFigure, beamUnits } from './beam/figure';
 import { defaultBeam, useBeam, type BeamDoc } from './beam/model';
 import { gearboxFigure, gearboxUnits } from './gearbox/figure';
+import { rodFigure, rodUnits } from './rod/figure';
+import { blankRod, defaultRod, useRod, type RodDoc } from './rod/model';
 import { blankGearbox, defaultGearbox, useGearbox, type GearboxDoc } from './gearbox/model';
 
 export interface KindDef {
@@ -25,6 +27,13 @@ export const KINDS: Partial<Record<ItemKind, KindDef>> = {
     example: defaultBeam,
     store: useBeam,
     figure: (doc, system) => beamFigure(doc as BeamDoc, beamUnits(system)),
+  },
+  rod: {
+    label: 'Rod or column', icon: 'rod',
+    blank: blankRod,
+    example: defaultRod,
+    store: useRod,
+    figure: (doc, system) => rodFigure(doc as RodDoc, rodUnits(system)),
   },
   gearbox: {
     label: 'Gearbox', icon: 'gear',

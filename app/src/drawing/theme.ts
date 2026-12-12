@@ -100,6 +100,10 @@ ${s} .g-end-key { stroke: ${draft ? t.ink : '#14181c'}; stroke-width: 1.2; }
 ${s} .g-end-brg { fill: none; stroke: ${draft ? t.ink : '#6f7f8f'}; stroke-width: .9; stroke-dasharray: 5 3; }
 ${s} .g-end-pitch { fill: none; stroke: ${draft ? t.ink : '#3a2c15'}; stroke-width: .6; stroke-dasharray: 8 2 1.5 2; }
 ${s} .g-end-arrow { fill: none; stroke: ${t.react}; stroke-width: 1.4; } ${s} .g-end-arrow.head { fill: ${t.react}; }
+${s} .r-curve { fill: none; stroke: ${t.shear}; stroke-width: 1.6; } ${s} .r-curve.johnson { stroke: ${draft ? t.shear : t.moment}; ${draft ? 'stroke-dasharray: 7 3;' : ''} }
+${s} .r-buckle { fill: none; stroke: ${t.load}; stroke-width: 1.2; stroke-dasharray: 6 4; }
+${s} .r-point { fill: ${t.load}; stroke: ${t.paper}; stroke-width: 1; } ${s} .r-limit { fill: ${t.paper}; stroke: ${t.shear}; stroke-width: 1.5; }
+${s} .r-section { fill: ${draft ? 'url(#tbx-hatch)' : '#8fa3b6'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: ${draft ? 1.4 : 0.9}; stroke-linejoin: round; }
 ${s} .d-gridline { stroke: ${t.grid}; stroke-width: 1; }
 `;
 }

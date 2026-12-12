@@ -3,6 +3,7 @@ import { EmptyShell } from './design/Shell';
 import { drawingCss } from './drawing/theme';
 import { activeItem, makeItem, makeProject, useWorkspace, type Project } from './state/workspace';
 import { BeamTool } from './tools/beam/BeamTool';
+import { RodTool } from './tools/rod/RodTool';
 import { GearboxTool } from './tools/gearbox/GearboxTool';
 import { useGearboxUi } from './tools/gearbox/model';
 import { KINDS, kindDef } from './tools/registry';
@@ -43,7 +44,7 @@ export function App() {
   return (
     <>
       <style>{DRAWING_STYLE}</style>
-      {kind === 'beam' ? <BeamTool /> : kind === 'gearbox' ? <GearboxTool /> : <EmptyShell />}
+      {kind === 'beam' ? <BeamTool /> : kind === 'gearbox' ? <GearboxTool /> : kind === 'rod' ? <RodTool /> : <EmptyShell />}
     </>
   );
 }
