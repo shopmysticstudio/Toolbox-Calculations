@@ -2,6 +2,7 @@ export * from './units';
 export * from './materials';
 export * from './sections';
 export * from './outline';
+export * from './cut';
 export * from './flow';
 export * from './beam';
 export * from './rod';

@@ -6,7 +6,9 @@
 pub mod airfoil;
 pub mod flow2d;
 pub mod linalg;
+pub mod mesh;
 pub mod pipes;
+pub mod torsion;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -28,6 +30,11 @@ fn run(request: &str) -> Result<Value, String> {
         "airfoil" => {
             let request: airfoil::Request = serde_json::from_value(req.input).map_err(|e| format!("The solver could not read the airfoil: {e}"))?;
             let reply = airfoil::analyse(&request)?;
+            serde_json::to_value(reply).map_err(|e| e.to_string())
+        }
+        "torsion" => {
+            let request: torsion::Request = serde_json::from_value(req.input).map_err(|e| format!("The solver could not read the outline: {e}"))?;
+            let reply = torsion::analyse(&request)?;
             serde_json::to_value(reply).map_err(|e| e.to_string())
         }
         other => Err(format!("There is no solver called \"{other}\".")),
@@ -170,5 +177,117 @@ mod flow_wasm {
     #[no_mangle]
     pub extern "C" fn tbx_flow_stop() {
         *SIM.lock().unwrap() = None;
+    }
+}
+
+/// A model read from a CAD file stays in memory while it is looked at and cut, so it too has
+/// its own interface: load a file, read its corners, triangles and edges out of memory to draw
+/// it, and ask for the outline where a plane cuts it.
+#[cfg(target_arch = "wasm32")]
+mod mesh_wasm {
+    use super::mesh::{read_obj, read_packed, read_stl, Mesh, Plane};
+    use serde::Deserialize;
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    static MESH: Mutex<Option<Mesh>> = Mutex::new(None);
+
+    fn reply(text: String) -> *mut u8 {
+        let bytes = text.into_bytes();
+        let mut out = Vec::<u8>::with_capacity(4 + bytes.len());
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(&bytes);
+        let mut out = out.into_boxed_slice();
+        let ptr = out.as_mut_ptr();
+        std::mem::forget(out);
+        ptr
+    }
+
+    /// Read a model, replacing any held. `format`: 0 STL, 1 OBJ, 2 packed parts. Replies like
+    /// `tbx_solve` with a summary of the model.
+    ///
+    /// # Safety
+    /// `ptr` must point at `len` bytes written by the caller.
+    #[no_mangle]
+    pub unsafe extern "C" fn tbx_mesh_load(ptr: *const u8, len: usize, format: u32) -> *mut u8 {
+        let bytes = std::slice::from_raw_parts(ptr, len);
+        let made = match format {
+            0 => read_stl(bytes),
+            1 => read_obj(bytes),
+            2 => read_packed(bytes),
+            _ => Err("That kind of file is not known.".into()),
+        };
+        let mut slot = MESH.lock().unwrap();
+        match made {
+            Ok(mesh) => {
+                let out = json!({ "ok": true, "result": mesh.summary() });
+                *slot = Some(mesh);
+                reply(out.to_string())
+            }
+            Err(error) => {
+                *slot = None;
+                reply(json!({ "ok": false, "error": error }).to_string())
+            }
+        }
+    }
+
+    /// Where the model's numbers live: 0 corners (f32, three each), 1 triangles (u32, three
+    /// each), 2 sharp edges (f32, six each). Null if no model is held.
+    #[no_mangle]
+    pub extern "C" fn tbx_mesh_data(which: u32) -> *const u8 {
+        let slot = MESH.lock().unwrap();
+        let Some(mesh) = slot.as_ref() else { return std::ptr::null() };
+        match which {
+            0 => mesh.positions.as_ptr() as *const u8,
+            1 => mesh.indices.as_ptr() as *const u8,
+            2 => mesh.edges.as_ptr() as *const u8,
+            _ => std::ptr::null(),
+        }
+    }
+
+    /// How many numbers each of those lists holds.
+    #[no_mangle]
+    pub extern "C" fn tbx_mesh_count(which: u32) -> u32 {
+        let slot = MESH.lock().unwrap();
+        let Some(mesh) = slot.as_ref() else { return 0 };
+        (match which {
+            0 => mesh.positions.len(),
+            1 => mesh.indices.len(),
+            2 => mesh.edges.len(),
+            _ => 0,
+        }) as u32
+    }
+
+    #[derive(Deserialize)]
+    struct CutRequest {
+        #[serde(flatten)]
+        plane: Plane,
+        #[serde(default)]
+        hidden: Vec<bool>,
+    }
+
+    /// Cut the model: `{"origin": [..], "normal": [..], "u": [..], "hidden": [..]}` in, the
+    /// outlines out. Replies like `tbx_solve`.
+    ///
+    /// # Safety
+    /// `ptr` must point at `len` bytes of UTF-8 written by the caller.
+    #[no_mangle]
+    pub unsafe extern "C" fn tbx_mesh_cut(ptr: *const u8, len: usize) -> *mut u8 {
+        let text = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap_or("");
+        let slot = MESH.lock().unwrap();
+        let out = match slot.as_ref() {
+            None => Err("No model is loaded.".to_string()),
+            Some(mesh) => serde_json::from_str::<CutRequest>(text).map_err(|e| format!("The solver could not read the cutting plane: {e}")).and_then(|r| mesh.slice(&r.plane, &r.hidden)),
+        };
+        reply(match out {
+            Ok(cut) => json!({ "ok": true, "result": cut }).to_string(),
+            Err(error) => json!({ "ok": false, "error": error }).to_string(),
+        })
+    }
+
+    /// Drop the model and free its memory.
+    #[no_mangle]
+    pub extern "C" fn tbx_mesh_drop() {
+        *MESH.lock().unwrap() = None;
     }
 }

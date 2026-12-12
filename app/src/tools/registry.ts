@@ -9,6 +9,7 @@ import { blankRod, defaultRod, useRod, type RodDoc } from './rod/model';
 import { blankGearbox, defaultGearbox, useGearbox, type GearboxDoc } from './gearbox/model';
 import { blankPipes, defaultPipes, usePipes, type PipesDoc } from './pipes/model';
 import { blankFlow, defaultFlow, useFlow, type FlowDoc } from './flow/model';
+import { blankSection, defaultSection, useSection, type SectionDoc } from './section/model';
 
 export interface KindDef {
   label: string;
@@ -59,6 +60,14 @@ export const KINDS: Partial<Record<ItemKind, KindDef>> = {
     store: useFlow,
     // runs a short, coarse simulation for the sheet
     figure: async (doc, system) => (await import('./flow/figure')).flowFigureOf(doc as FlowDoc, system),
+  },
+  section: {
+    label: 'CAD section', icon: 'section',
+    blank: blankSection,
+    example: defaultSection,
+    store: useSection,
+    // drawn from the outlines as they were last cut, so the model itself is not needed
+    figure: async (doc, system) => (await import('./section/figure')).sectionFigureOf(doc as SectionDoc, system),
   },
 };
 

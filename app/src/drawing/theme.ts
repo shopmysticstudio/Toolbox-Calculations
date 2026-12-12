@@ -156,6 +156,18 @@ ${s} .f-sketch-close { fill: none; stroke: ${t.sel}; stroke-width: 1.4; pointer-
 ${s} .f-scale path { fill: none; stroke: ${t.muted}; stroke-width: 1; } ${s} .f-scale text { fill: ${t.muted}; font-family: ${t.numFont}; font-size: 10px; }
 ${s} .f-stream path { fill: none; stroke: ${draft ? t.ink : '#ffffff'}; stroke-width: .6; stroke-opacity: .5; }
 ${s} .f-ramp { stroke: ${t.ink}; stroke-width: .5; }
+${s} .x-cut { fill: url(#x-hatch-${draft ? 'draft' : 'cad'}); stroke: ${draft ? t.ink : '#10151a'}; stroke-width: ${draft ? 1.4 : 1}; stroke-linejoin: round; }
+${s} .x-axis { fill: none; stroke: ${draft ? t.ink : '#93a1ae'}; stroke-width: .7; stroke-dasharray: 14 3 2 3; }
+${s} .x-axis-lbl { fill: ${t.muted}; font-size: 12px; font-style: italic; }
+${s} .x-principal { fill: none; stroke: ${t.defl}; stroke-width: 1; stroke-dasharray: 7 4; }
+${s} .x-principal-lbl { fill: ${t.defl}; font-family: ${t.numFont}; font-size: 10.5px; ${draft ? 'font-weight: 600;' : ''} }
+${s} .x-centroid circle { fill: ${draft ? t.paper : '#eef2f5'}; stroke: ${draft ? t.ink : '#10151a'}; stroke-width: 1.1; }
+${s} .x-centroid path { fill: ${draft ? t.ink : '#10151a'}; stroke: none; }
+${s} .x-centroid text, ${s} .x-shear text { font-size: 10.5px; stroke: none; filter: url(#x-tag-${draft ? 'draft' : 'cad'}); }
+${s} .x-centroid text { fill: ${t.text}; }
+${s} .x-shear { fill: none; stroke: ${t.load}; stroke-width: 1.4; }
+${s} .x-shear text { fill: ${t.loadText}; }
+${s} .x-inset { stroke: ${t.ink}; stroke-width: .6; fill: none; }
 ${s} .d-selected .p-pipe-case { stroke: ${t.sel}; }
 ${s} .d-selected.p-node, ${s} .d-selected.p-boundary, ${s} .d-selected.p-pump circle, ${s} .d-selected.p-valve path, ${s} .d-selected.p-tank .wall { stroke: ${t.sel}; stroke-width: 2.2; }
 ${s} .d-selected.p-lbl .p-tag { fill: ${t.sel}; }

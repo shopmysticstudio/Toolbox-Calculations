@@ -13,7 +13,8 @@ export type SectionShape =
   | { kind: 'channel'; h: number; b: number; tw: number; tf: number }
   | { kind: 'angle'; a: number; b: number; t: number }
   | { kind: 'tee'; b: number; h: number; tw: number; tf: number }
-  | { kind: 'polygon'; outer: Ring[]; holes?: Ring[] };
+  /** Any outline, such as one cut from a CAD model. `J` is its torsion constant if known, `label` where it came from. */
+  | { kind: 'polygon'; outer: Ring[]; holes?: Ring[]; J?: number; label?: string };
 
 export interface SectionProps {
   area: number;
@@ -211,7 +212,7 @@ export function sectionProps(shape: SectionShape): SectionProps {
       return polygonProps([ring], [], (b * tf ** 3 + (h - tf / 2) * tw ** 3) / 3);
     }
     case 'polygon':
-      return polygonProps(shape.outer, shape.holes ?? []);
+      return polygonProps(shape.outer, shape.holes ?? [], shape.J);
   }
 }
 

@@ -2,9 +2,10 @@
 // Stored in the browser's IndexedDB; project files (.tbxproj) carry everything for backup or sharing.
 
 import { create } from 'zustand';
+import { dbRequest } from './db';
 import { newId } from './docStore';
 
-export type ItemKind = 'beam' | 'rod' | 'gearbox' | 'pipes' | 'flow';
+export type ItemKind = 'beam' | 'rod' | 'gearbox' | 'pipes' | 'flow' | 'section';
 
 export interface Version { id: string; time: number; label: string; auto: boolean; doc: unknown; notes: string }
 export interface Item { id: string; kind: ItemKind; name: string; folderId: string | null; doc: unknown; notes: string; versions: Version[]; modified: number }
@@ -15,28 +16,15 @@ export interface ProjectSummary { id: string; name: string; modified: number }
 
 // ---- storage -------------------------------------------------------------------
 
-const DB = 'toolbox-calculations', STORE = 'projects';
-function db(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const d = await db();
-  return new Promise<T>((resolve, reject) => {
-    const req = run(d.transaction(STORE, mode).objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+const tx = <T,>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>) => dbRequest<T>('projects', mode, run);
 const storage = {
   all: () => tx<Project[]>('readonly', (s) => s.getAll()),
   put: (p: Project) => tx('readwrite', (s) => s.put(p)),
   remove: (id: string) => tx('readwrite', (s) => s.delete(id)),
 };
+
+/** Every stored project, for housekeeping. */
+export const allProjects = () => storage.all().then((all) => all.filter(isProject)).catch(() => [] as Project[]);
 
 // ---- store ---------------------------------------------------------------------
 

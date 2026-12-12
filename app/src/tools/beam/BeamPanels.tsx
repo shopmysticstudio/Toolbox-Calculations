@@ -21,7 +21,15 @@ const DIM_LABELS: Record<string, string> = { b: 'Width', h: 'Height', d: 'Outsid
 
 /** Dimension inputs for a section shape; shared with the rod tool. */
 export function SectionFields({ section, onChange, unit }: { section: SectionShape; onChange: (s: SectionShape) => void; unit: string }) {
-  if (section.kind === 'polygon') return null;
+  const standard = (Object.keys(SECTION_DEFAULTS) as (keyof typeof SECTION_DEFAULTS)[]).map((k) => ({ value: k as string, label: SECTION_LABELS[k] }));
+  // a section cut from a CAD model has no sizes to type: it can only be swapped for a standard one
+  if (section.kind === 'polygon') return (
+    <>
+      <label title="Cut from a CAD model. Choose a standard shape to replace it.">Section</label>
+      <SelectField label="Section" value="polygon" options={[{ value: 'polygon', label: section.label ? `From CAD: ${section.label}` : 'From CAD' }, ...standard]}
+        onChange={(k) => { if (k !== 'polygon') onChange(SECTION_DEFAULTS[k as keyof typeof SECTION_DEFAULTS]); }} />
+    </>
+  );
   const dims = Object.entries(section).filter(([k]) => k !== 'kind') as [string, number][];
   return (
     <>

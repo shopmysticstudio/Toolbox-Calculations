@@ -62,6 +62,10 @@ const PATHS: Record<string, ReactNode> = {
   airfoil: <path d="M2 11c2.2-4.2 7.5-5.4 16-1.2-8.6 1.8-13.6 2.6-16 1.2z" />,
   outline: <><path d="M4.5 13.5l2-8 6-1.5 4 6.5-4.5 5z" /><path d="M4.5 13.5h.01M6.5 5.5h.01M12.5 4h.01M16.5 10.5h.01M12 15.5h.01" strokeWidth="2.6" /></>,
   import: <path d="M10 3v9M6 8l4 4 4-4M4 14v3h12v-3" />,
+  eye: <><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" /><circle cx="10" cy="10" r="2.3" /></>,
+  eyeOff: <><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" opacity=".45" /><path d="M4.5 15.5l11-11" /></>,
+  turn: <path d="M15.5 10a5.5 5.5 0 1 1-2-4.2M14 2.4V6h-3.6" />,
+  middle: <><path d="M3 5v10M17 5v10" /><path d="M10 3v14" strokeDasharray="2.5 1.6" /><path d="M6 10h8M7.6 8.6L6 10l1.6 1.4M12.4 8.6L14 10l-1.6 1.4" strokeWidth="1" /></>,
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS | string }) {

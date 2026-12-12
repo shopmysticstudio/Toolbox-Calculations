@@ -29,10 +29,18 @@ It is a Windows desktop app (Tauri); during development it also runs in a browse
   vorticity with smoke lines; lift, drag, their coefficients and the vortex shedding frequency
   are averaged for each shape. Wing sections also get airfoil theory at the real Reynolds number:
   lift, drag and moment, the pressure along the chord, and the lift curve and drag polar.
+- **CAD sections**: open a model (STEP, IGES, STL, OBJ, 3MF) and cut it with a plane you drag
+  along any axis or tilt, or open a drawing of a section (DXF, SVG). The cut is drawn hatched with
+  its centroid, principal axes and shear centre, and gives area, second moments, elastic and
+  plastic section moduli, radii of gyration, the torsion constant, and mass and stiffness per
+  length in the chosen material. Parts of an assembly can be hidden. The whole model gives
+  volume, surface area, mass, centre of mass and moments of inertia. A section can be handed
+  straight to a new beam or rod.
 - **Output**: every tool exports an A4 drawing sheet (SVG or PNG) and prints a report (save as PDF
   from the print dialog). The gearbox adds a parts list (CSV) and animation (WebM); the pipe network
   adds a results table (CSV); 2D flow adds a picture and a video of the flow and the forces over
-  time (CSV).
+  time (CSV); CAD sections add the outline (DXF, SVG), the properties (CSV) and a picture of the
+  model.
 - Metric and inch units; number fields accept typed units such as `1.5 in` or `2 kN`.
 
 The ratings are simplified engineering checks for early sizing, not certified code calculations.
@@ -54,15 +62,36 @@ shedding at Reynolds 100: peak drag within 2.1 %, peak lift within 1 %, frequenc
 and the airfoil theory against thin-airfoil lift, flat-plate boundary layers and measured section
 drag. See `crates/solvers/tests`.
 
+### What a CAD section can and cannot say
+
+A model is held as flat triangles: STL, OBJ and 3MF files already are, and STEP and IGES solids
+are faceted on the way in (to within 1/2000 of the model's size). Round sections therefore come
+out very slightly under their true area and stiffness. STL and OBJ files do not say what unit
+they are in; the tool assumes millimetres and shows the model's size so a wrong guess is plain.
+A section needs closed outlines, so a plane lying exactly along a face, or through a gap in a
+surface that is not a closed solid, leaves pieces out, and the tool says how many. Where the
+plane cuts several separate pieces, bending properties treat them as one section and the torsion
+constant is the sum of the pieces.
+
+Second moments are exact integrals over the outline. The torsion constant and shear centre come
+from Saint-Venant's warping function, solved by boundary elements on the outline, and are
+checked against closed forms for squares, rectangles, triangles, ellipses, tubes, thin strips,
+channels and multi-cell boxes. See `crates/solvers/tests/torsion.rs` and `mesh.rs`.
+
+Models are kept in the app's own storage, not inside the calculation, and are written into
+project (`.tbxproj`) and calculation (`.tbx`) files so that these open elsewhere with their models.
+
 ## Layout
 
 ```
 packages/core   Calculation code with no UI: units, materials, sections, beam solver, rods,
                 gear geometry and rating, bearings, gearbox solver, outlines (NACA sections,
-                airfoil, SVG and DXF readers), tunnel set-up. Tested with vitest.
+                airfoil, SVG and DXF readers), tunnel set-up, properties of cut sections.
+                Tested with vitest.
 crates/solvers  Numerical solvers in Rust, for the tools that simulate: a sparse linear solver,
-                the pipe network solver, the 2D flow solver (lattice Boltzmann) and airfoil
-                theory (panel method with boundary layers). Tested with cargo.
+                the pipe network solver, the 2D flow solver (lattice Boltzmann), airfoil
+                theory (panel method with boundary layers), the triangle-mesh reader and
+                slicer, and torsion of any section (boundary elements). Tested with cargo.
 app             The interface (React, TypeScript, Vite).
 app/src-tauri   Desktop shell. Links the Rust solvers in and runs them natively.
 scripts         Playwright scripts that drive the running app end to end.
@@ -74,13 +103,21 @@ input fields.
 
 The simulation solvers are written in Rust and take and return JSON. The desktop app calls them
 natively through a Tauri command, off the window's thread. In a browser the same crate runs as
-WebAssembly (`app/public/solvers.wasm`, about 330 kB, fetched the first time a tool needs it). The
+WebAssembly (`app/public/solvers.wasm`, about 420 kB, fetched the first time a tool needs it). The
 bridge is `app/src/solver/index.ts`. The closed-form calculations (beams, rods, gears) stay in
 TypeScript: they take well under a millisecond and need no round trip.
 
 The flow simulation is the exception to the JSON round trip: it keeps its state between frames
 and hands the interface its velocity and pressure fields as views of its own memory, so it runs
 as WebAssembly (with SIMD) in the desktop app as well, at about 70 million cell updates a second.
+A CAD model is held the same way: the solver reads the file, welds it, and hands back its corners
+and triangles for the 3D view; half a million triangles read in under two seconds and cut in a
+few milliseconds.
+
+STEP, IGES and BREP files are read by OpenCascade through
+[occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1), which is shipped unmodified
+as its own 7.6 MB WebAssembly file and loaded in a background worker only when such a file is
+opened.
 
 ## Running it
 
@@ -144,6 +181,10 @@ node scripts/pipes-e2e.cjs
 node scripts/flow-e2e.cjs
 ```
 
+```bash
+node scripts/section-e2e.cjs
+```
+
 The scripts use the dev server by default. To test a production build instead, run
 `pnpm --filter @tbx/app preview --port 4173` and set `TBX_URL=http://localhost:4173/`.
 `node scripts/perf.cjs` reports load time and the work done per drag step on that build.
@@ -165,4 +206,4 @@ push to `main`; download them from the run's artifacts.
 
 ## Planned
 
-Cross-sections from imported CAD (STEP, STL, DXF).
+Nothing is queued at the moment.

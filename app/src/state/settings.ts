@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { UNIT_SYSTEMS, type Dimension, type UnitSystemId } from '@tbx/core';
 
-export type ModuleId = 'beam' | 'rod' | 'gearbox' | 'pipes' | 'flow';
+export type ModuleId = 'beam' | 'rod' | 'gearbox' | 'pipes' | 'flow' | 'section';
 
 interface Settings {
   system: UnitSystemId;

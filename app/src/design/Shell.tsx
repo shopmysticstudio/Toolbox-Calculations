@@ -152,7 +152,7 @@ function ProjectTree() {
         { label: 'Rename', run: () => setRenaming(item.id) },
         ...moveTargets(item),
         { label: 'Export as zip', separatorBefore: true, run: () => exportZip(useWorkspace.getState().project, { itemId: item.id }, itemFigure, system) },
-        { label: 'Save calculation file', run: () => { const now = useWorkspace.getState().project.items.find((i) => i.id === item.id); if (now) saveItemFile(now); } },
+        { label: 'Save calculation file', run: () => { const now = useWorkspace.getState().project.items.find((i) => i.id === item.id); if (now) void saveItemFile(now, useWorkspace.getState().project); } },
         { label: 'Delete', separatorBefore: true, run: () => confirmAction({ title: `Delete "${item.name}"?`, body: 'The calculation, its notes and its saved versions are removed from this project.', action: 'Delete', run: () => ws.deleteItem(item.id) }) },
       ]} />
     </li>
@@ -298,7 +298,7 @@ export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right
   const projectMenu: MenuItem[] = [
     { label: 'New project', run: () => ws.newProject('New project', newItemOf(first, null)) },
     { label: 'Open project or calculation file…', run: openFile },
-    { label: 'Save project file', hint: '.tbxproj', run: () => saveProjectFile(live().project) },
+    { label: 'Save project file', hint: '.tbxproj', run: () => void saveProjectFile(live().project) },
     { label: 'Export project as zip', run: () => exportZip(live().project, {}, itemFigure, system) },
     ...others.map((o, i): MenuItem => { const [id, name] = o.split('\n'); return { label: `Switch to ${name}`, separatorBefore: i === 0, run: () => void ws.switchProject(id) }; }),
     { label: 'Delete this project…', separatorBefore: true, disabled: others.length < 1, run: () => confirmAction({
@@ -307,7 +307,7 @@ export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right
   ];
   const itemMenu: MenuItem[] = [
     { label: 'Save version', hint: 'Ctrl+S', disabled: !hasItem, run: () => { ws.saveVersion(''); notify('Version saved'); } },
-    { label: 'Save calculation file', hint: '.tbx', disabled: !hasItem, run: () => { const i = activeItem(live()); if (i) saveItemFile(i); } },
+    { label: 'Save calculation file', hint: '.tbx', disabled: !hasItem, run: () => { const i = activeItem(live()); if (i) void saveItemFile(i, live().project); } },
     ...fileMenu,
   ];
 
