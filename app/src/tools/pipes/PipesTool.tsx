@@ -40,7 +40,8 @@ function useSolution(doc: PipesDoc): Solved {
 
 export default function PipesTool() {
   const { doc, past, future, undo, redo, commit } = usePipes();
-  const { selection, tool, pending, setTool, select } = usePipesUi();
+  const { selection, tool, pending: pendingId, setTool, select } = usePipesUi();
+  const pending = doc.nodes.some((n) => n.id === pendingId);
   const system = useSettings((s) => s.system);
   const notes = useWorkspace((w) => activeItem(w)?.notes ?? '');
   const units = useMemo(() => pipesUnits(system), [system]);

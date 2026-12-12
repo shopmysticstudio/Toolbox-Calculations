@@ -53,5 +53,8 @@ const URL = process.argv[2] || 'http://localhost:4173/';
   await page.waitForSelector('.canvas [data-id="mid"]');
   row('gearbox: drag a shaft, work per move (ms)', (await dragCost('.canvas [data-id="mid"]', 30, 60)).toFixed(2));
   row('gearbox: drag a gear, work per move (ms)', (await dragCost('.canvas [data-id="g3"]', -60, 0)).toFixed(2));
+  await page.locator('.tree.project li', { hasText: 'Header tank supply' }).click();
+  await page.locator('.status', { hasText: 'Solved in' }).waitFor();
+  row('pipes: drag a junction, work per move (ms)', (await dragCost('.canvas [data-id="j4"]', 60, -90)).toFixed(2));
   await browser.close();
 })().catch((e) => { console.error(String(e).slice(0, 800)); process.exit(1); });

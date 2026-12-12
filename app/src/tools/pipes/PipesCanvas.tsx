@@ -15,7 +15,9 @@ const NODE_TOOLS: readonly string[] = ['junction', 'tank', 'boundary'];
 export function PipesCanvas({ analysis, units, snap }: { analysis: PipesAnalysis; units: PipeUnits; snap: number }) {
   const doc = usePipes((s) => s.doc);
   const { live, checkpoint, commit } = usePipes.getState();
-  const { selection, tool, pending, camera, colourBy, playing, select, setTool, set } = usePipesUi();
+  const { selection, tool, pending: pendingId, camera, colourBy, playing, select, setTool, set } = usePipesUi();
+  // an undo can remove the point a pipe was being drawn from
+  const pending = nodeById(doc, pendingId)?.id ?? null;
   const [ref, size] = useSize<HTMLDivElement>();
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<Drag | null>(null);
