@@ -86,7 +86,7 @@ input, select { font: inherit; color: inherit; }
 .vtabs .hint { margin-left: auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .canvas { min-height: 0; min-width: 0; position: relative; overflow: hidden; }
 .canvas svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
-.canvas-msg { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #3a2422; border-left: 2px solid var(--bad); color: #f5c9c2; padding: 7px 12px; max-width: 80%; }
+.canvas-msg { pointer-events: none; position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #3a2422; border-left: 2px solid var(--bad); color: #f5c9c2; padding: 7px 12px; max-width: 80%; }
 
 /* ---- inspector ---- */
 .props { padding: 8px 10px 10px; display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 4px 8px; align-items: center; }
@@ -130,6 +130,28 @@ input, select { font: inherit; color: inherit; }
 .status .num { color: var(--text); }
 .status .right { margin-left: auto; display: flex; gap: 18px; }
 .status .okc { color: var(--ok); } .status .badc { color: var(--bad); }
+
+/* ---- canvas overlays ---- */
+.canvas-bar { position: absolute; top: 10px; display: flex; align-items: center; gap: 2px; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; padding: 2px; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.canvas-bar.left { left: 10px; } .canvas-bar.right { right: 10px; }
+.canvas-bar .seg { border: 0; } .canvas-bar .seg button { white-space: nowrap; padding: 4px 12px; font-size: 12px; border-radius: 2px; } .canvas-bar .seg button + button { border-left: 0; }
+.canvas-bar > button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 2px; color: var(--text); min-width: 26px; justify-content: center; }
+.canvas-bar > button:hover { background: var(--raised); color: var(--text-strong); }
+.canvas-bar > button .ico { width: 14px; height: 14px; }
+.canvas-bar .num { font-family: var(--num); font-size: 11.5px; color: var(--muted); padding: 0 8px; white-space: nowrap; }
+.canvas-bar label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); padding: 0 4px 0 8px; font-size: 12px; }
+.canvas-bar input[type="range"] { width: 110px; accent-color: var(--amber); }
+.canvas-msg.low { top: auto; bottom: 14px; }
+.tree .dot { width: 7px; height: 7px; border-radius: 50%; margin-left: 2px; flex: none; }
+.tree .dot.low { background: var(--warn); } .tree .dot.fail { background: var(--bad); }
+.steps { display: grid; gap: 3px; }
+.step { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 22px 22px; gap: 4px; align-items: center; }
+.step .n { color: var(--muted); font-family: var(--num); font-size: 11px; text-align: right; }
+.step button { border: 1px solid var(--field-edge); border-radius: 2px; height: 22px; color: var(--muted); }
+.step button:hover:not(:disabled) { color: var(--text-strong); border-color: var(--muted); } .step button:disabled { opacity: .35; cursor: default; }
+.chk-group { color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 9px 0 1px; }
+.chk-pick { display: block; width: 100%; text-align: left; } .chk-pick:hover .chk > span:first-child { color: var(--text-strong); }
+.msg.as-button { display: block; width: 100%; text-align: left; } .msg.note { background: none; border-color: var(--field-edge); color: var(--muted); font-size: 11.5px; }
 
 /* ---- project tree ---- */
 .tree .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

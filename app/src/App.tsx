@@ -3,6 +3,8 @@ import { EmptyShell } from './design/Shell';
 import { drawingCss } from './drawing/theme';
 import { activeItem, makeItem, makeProject, useWorkspace, type Project } from './state/workspace';
 import { BeamTool } from './tools/beam/BeamTool';
+import { GearboxTool } from './tools/gearbox/GearboxTool';
+import { useGearboxUi } from './tools/gearbox/model';
 import { KINDS, kindDef } from './tools/registry';
 
 const DRAWING_STYLE = drawingCss('cad');
@@ -26,6 +28,7 @@ function useToolBinding() {
     if (!item || !KINDS[item.kind]) return;
     const store = kindDef(item.kind).store;
     store.getState().load(item.doc);
+    if (item.kind === 'gearbox') useGearboxUi.setState({ selection: null, camera: null, tool: 'select' });
     return store.subscribe((s, prev) => { if (s.doc !== prev.doc) useWorkspace.getState().syncActiveDoc(s.doc); });
     // rev changes when the project replaces the document from outside (rewind, switch, import)
   }, [activeId, rev, kind]);
@@ -40,7 +43,7 @@ export function App() {
   return (
     <>
       <style>{DRAWING_STYLE}</style>
-      {kind === 'beam' ? <BeamTool /> : <EmptyShell />}
+      {kind === 'beam' ? <BeamTool /> : kind === 'gearbox' ? <GearboxTool /> : <EmptyShell />}
     </>
   );
 }

@@ -3,6 +3,8 @@ import type { DocStore } from '../state/docStore';
 import type { Item, ItemKind } from '../state/workspace';
 import { beamFigure, beamUnits } from './beam/figure';
 import { defaultBeam, useBeam, type BeamDoc } from './beam/model';
+import { gearboxFigure, gearboxUnits } from './gearbox/figure';
+import { blankGearbox, defaultGearbox, useGearbox, type GearboxDoc } from './gearbox/model';
 
 export interface KindDef {
   label: string;
@@ -23,6 +25,13 @@ export const KINDS: Partial<Record<ItemKind, KindDef>> = {
     example: defaultBeam,
     store: useBeam,
     figure: (doc, system) => beamFigure(doc as BeamDoc, beamUnits(system)),
+  },
+  gearbox: {
+    label: 'Gearbox', icon: 'gear',
+    blank: blankGearbox,
+    example: defaultGearbox,
+    store: useGearbox,
+    figure: (doc, system) => gearboxFigure(doc as GearboxDoc, gearboxUnits(system)),
   },
 };
 

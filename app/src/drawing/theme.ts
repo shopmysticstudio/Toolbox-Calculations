@@ -77,9 +77,35 @@ ${s} .d-sheet { fill: ${t.paper}; }
 ${s} .d-tb line { stroke: ${t.ink}; stroke-width: 1; }
 ${s} .d-tb .k { fill: ${t.muted}; font-size: 9.5px; }
 ${s} .d-tb .v { fill: ${t.ink}; font-size: 14px; font-weight: 600; }
+${s} .g-shaft { fill: ${draft ? t.paper : 'url(#tbx-shaft)'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: ${draft ? 1.4 : 0.8}; stroke-linejoin: round; }
+${s} .g-centre { stroke: ${draft ? t.ink : '#93a1ae'}; stroke-width: .7; stroke-dasharray: 14 3 2 3; }
+${s} .g-gear-teeth { fill: ${draft ? t.paper : '#d9b577'}; stroke: ${draft ? t.ink : '#221a0f'}; stroke-width: ${draft ? 1.4 : 0.8}; }
+${s} .g-gear-body { fill: ${draft ? 'url(#tbx-hatch)' : '#b48d54'}; stroke: ${draft ? t.ink : '#221a0f'}; stroke-width: ${draft ? 1 : 0.6}; }
+${s} .g-idle .g-gear-teeth { fill: ${draft ? t.paper : '#a8a08f'}; } ${s} .g-idle .g-gear-body { fill: ${draft ? 'url(#tbx-hatch)' : '#8a8475'}; }
+${s} .g-pitch { stroke: ${draft ? t.ink : '#3a2c15'}; stroke-width: .7; stroke-dasharray: 8 2 1.5 2; }
+${s} .g-brg-ring { fill: ${draft ? t.paper : '#7f93a6'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: ${draft ? 1.2 : 0.7}; }
+${s} .g-brg-ball { fill: ${draft ? t.paper : '#e4eaef'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: ${draft ? 1.2 : 0.7}; }
+${s} .g-lbl { font-family: ${t.numFont}; font-size: 10.5px; fill: ${t.text}; ${draft ? 'font-weight: 600;' : ''} }
+${s} .g-lbl-bg { fill: ${draft ? t.paper : '#20262d'}; ${draft ? '' : 'fill-opacity: .88;'} }
+${s} .g-name { fill: ${t.muted}; font-size: 11px; ${draft ? 'font-weight: 600;' : ''} }
+${s} .g-flow path { stroke: ${t.react}; stroke-width: 1.5; fill: none; } ${s} .g-flow path.head { fill: ${t.react}; }
+${s} .g-flow-lbl { fill: ${t.react}; font-family: ${t.numFont}; font-size: 10.5px; ${draft ? 'font-weight: 600;' : ''} }
+${s} .g-flag.low { fill: ${t.warn}; } ${s} .g-flag.fail { fill: ${t.bad}; }
+${s} .d-selected .g-shaft, ${s} .d-selected .g-gear-teeth, ${s} .d-selected .g-brg-ring { stroke: ${t.sel}; stroke-width: 1.8; }
+${s} .d-selected .g-lbl, ${s} .d-selected .g-name { fill: ${t.sel}; }
+${s} .g-end-gear { fill: ${draft ? t.paper : '#c9a566'}; fill-opacity: ${draft ? 0.92 : 0.9}; stroke: ${draft ? t.ink : '#221a0f'}; stroke-width: ${draft ? 1.2 : 0.8}; stroke-linejoin: round; }
+${s} .g-end-gear.idle { fill: ${draft ? t.paper : '#9c9482'}; }
+${s} .g-end-shaft { fill: ${draft ? t.paper : '#aeb9c4'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: ${draft ? 1.2 : 0.8}; }
+${s} .g-end-key { stroke: ${draft ? t.ink : '#14181c'}; stroke-width: 1.2; }
+${s} .g-end-brg { fill: none; stroke: ${draft ? t.ink : '#6f7f8f'}; stroke-width: .9; stroke-dasharray: 5 3; }
+${s} .g-end-pitch { fill: none; stroke: ${draft ? t.ink : '#3a2c15'}; stroke-width: .6; stroke-dasharray: 8 2 1.5 2; }
+${s} .g-end-arrow { fill: none; stroke: ${t.react}; stroke-width: 1.4; } ${s} .g-end-arrow.head { fill: ${t.react}; }
 ${s} .d-gridline { stroke: ${t.grid}; stroke-width: 1; }
 `;
 }
 
 /** Shared <defs> used by the CAD theme (cylinder shading). */
+/** Section hatching for the drafting theme. */
+export const HATCH_DEFS = `<pattern id="tbx-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#f2f5f1"/><line x1="0" y1="0" x2="0" y2="5" stroke="#17232e" stroke-width=".7"/></pattern>`;
+
 export const DRAWING_DEFS = `<linearGradient id="tbx-shaft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d8a97"/><stop offset=".35" stop-color="#d3dbe2"/><stop offset=".6" stop-color="#b3bec8"/><stop offset="1" stop-color="#6c7986"/></linearGradient>`;

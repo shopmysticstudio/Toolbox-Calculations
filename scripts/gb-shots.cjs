@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('http://localhost:5173/');
+  await page.locator('.tree.project li', { hasText: 'Two-stage reducer' }).click();
+  await page.waitForSelector('.canvas svg');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/gb-section.png' });
+  await page.locator('.tree.model li', { hasText: 'gear z18' }).click();
+  await page.screenshot({ path: 'shots/gb-gear.png' });
+  await page.locator('.tree.model li', { hasText: 'Intermediate shaft' }).click();
+  await page.screenshot({ path: 'shots/gb-shaft.png' });
+  await page.getByRole('button', { name: 'End view' }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.screenshot({ path: 'shots/gb-end.png' });
+  if (errors.length) console.log('ERRORS:\n' + errors.join('\n')); else console.log('no console errors');
+  await browser.close();
+})();

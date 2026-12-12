@@ -266,6 +266,9 @@ export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right
     return () => window.removeEventListener('keydown', onKey);
   }, [item, ws]);
 
+  // on a phone the project list sits below the drawing: bring the drawing back after a pick
+  useEffect(() => { window.scrollTo({ top: 0 }); setTab('view'); }, [ws.activeId]);
+
   const openFile = async () => {
     try {
       const f = await openProjectOrItemFile();
