@@ -1,0 +1,35 @@
+import type { UnitSystemId } from '@tbx/core';
+import type { DocStore } from '../state/docStore';
+import type { Item, ItemKind } from '../state/workspace';
+import { beamFigure, beamUnits } from './beam/figure';
+import { defaultBeam, useBeam, type BeamDoc } from './beam/model';
+
+export interface KindDef {
+  label: string;
+  icon: string;
+  /** A blank document for "New …" and the worked example */
+  blank: () => object;
+  example: () => object;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  store: DocStore<any>;
+  /** Drafting-sheet SVG for export */
+  figure?: (doc: unknown, system: UnitSystemId) => string;
+}
+
+export const KINDS: Partial<Record<ItemKind, KindDef>> = {
+  beam: {
+    label: 'Beam', icon: 'beam',
+    blank: () => ({ ...defaultBeam(), name: 'New beam', supports: [], loads: [] }),
+    example: defaultBeam,
+    store: useBeam,
+    figure: (doc, system) => beamFigure(doc as BeamDoc, beamUnits(system)),
+  },
+};
+
+export const kindDef = (k: ItemKind): KindDef => {
+  const def = KINDS[k];
+  if (!def) throw new Error(`No tool for "${k}" yet`);
+  return def;
+};
+
+export const itemFigure = (item: Item, system: UnitSystemId): string | null => KINDS[item.kind]?.figure?.(item.doc, system) ?? null;

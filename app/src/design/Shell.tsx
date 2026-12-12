@@ -1,81 +1,334 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { create } from 'zustand';
 import { Icon } from './icons';
-import { useSettings, type ModuleId } from '../state/settings';
+import { PanelHead } from './ui';
+import { useSettings } from '../state/settings';
+import { activeItem, makeItem, useWorkspace, type Folder, type Item, type ItemKind, type Project } from '../state/workspace';
+import { exportZip, openProjectOrItemFile, saveItemFile, saveProjectFile } from '../export/project';
+import { itemFigure, kindDef, KINDS } from '../tools/registry';
 
-export interface MenuItem { label: string; hint?: string; run: () => void; separatorBefore?: boolean }
+// ---- small pieces --------------------------------------------------------------
 
-const MODULES: { id: ModuleId | 'flow' | 'sections'; label: string; icon: string; soon?: boolean }[] = [
-  { id: 'beam', label: 'Beams', icon: 'beam' },
-  { id: 'rod', label: 'Rods', icon: 'rod' },
-  { id: 'gearbox', label: 'Gearbox', icon: 'gear' },
-  { id: 'flow', label: 'Flow', icon: 'flow', soon: true },
-  { id: 'sections', label: 'Sections', icon: 'section', soon: true },
-];
+export interface MenuItem { label: string; hint?: string; run: () => void; separatorBefore?: boolean; disabled?: boolean }
 
-function Menu({ label, items }: { label: string; items: MenuItem[] }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
+/**
+ * Button with a drop-down. The list is placed in the page layer with fixed coordinates so that
+ * scrolling panels and sticky headers never clip or cover it.
+ */
+export function Menu({ trigger, items, align = 'right', className = 'menu', label }: { trigger: ReactNode; items: MenuItem[]; align?: 'left' | 'right'; className?: string; label?: string }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const close = () => setAt(null);
   useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('pointerdown', close);
+    if (!at) return;
+    const away = (e: PointerEvent) => { if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); btn.current?.focus(); } };
+    window.addEventListener('pointerdown', away);
     window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', key); };
-  }, [open]);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key); window.removeEventListener('resize', close); };
+  }, [at]);
+  // keep the list inside the window once its size is known
+  useLayoutEffect(() => {
+    const el = pop.current, b = btn.current;
+    if (!at || !el || !b) return;
+    const r = b.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    let x = align === 'right' ? r.right - w : r.left;
+    let y = r.bottom + 3;
+    x = Math.max(6, Math.min(x, window.innerWidth - w - 6));
+    if (y + h > window.innerHeight - 6) y = Math.max(6, r.top - h - 3);
+    if (x !== at.x || y !== at.y) setAt({ x, y });
+  }, [at, align]);
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (at) return close();
+    const r = btn.current!.getBoundingClientRect();
+    setAt({ x: r.left, y: r.bottom + 3 });
+  };
   return (
-    <span ref={ref} style={{ position: 'relative' }}>
-      <button className="menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label}</button>
-      {open && (
-        <div className="pop" role="menu" style={{ right: 0 }}>
+    <>
+      <button ref={btn} className={className} aria-haspopup="menu" aria-expanded={!!at} aria-label={label} onClick={toggle} onDoubleClick={(e) => e.stopPropagation()}>{trigger}</button>
+      {at && createPortal(
+        <div ref={pop} className="pop" role="menu" style={{ left: at.x, top: at.y }} onClick={(e) => e.stopPropagation()}>
           {items.map((it) => (
-            <span key={it.label} style={{ display: 'contents' }}>
+            <Fragment key={it.label}>
               {it.separatorBefore && <hr />}
-              <button role="menuitem" onClick={() => { setOpen(false); it.run(); }}>{it.label}{it.hint && <kbd>{it.hint}</kbd>}</button>
-            </span>
+              <button role="menuitem" disabled={it.disabled} onClick={() => { close(); it.run(); }}>{it.label}{it.hint && <kbd>{it.hint}</kbd>}</button>
+            </Fragment>
           ))}
-        </div>
-      )}
-    </span>
+        </div>, document.body)}
+    </>
   );
 }
 
+interface Ask { title: string; body: string; action: string; run: () => void }
+const useAsk = create<{ ask: Ask | null; open: (a: Ask) => void; close: () => void }>((set) => ({ ask: null, open: (ask) => set({ ask }), close: () => set({ ask: null }) }));
+/** Ask before doing something that cannot be undone. */
+export const confirmAction = (a: Ask) => useAsk.getState().open(a);
+
+function ConfirmDialog() {
+  const { ask, close } = useAsk();
+  useEffect(() => {
+    if (!ask) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [ask, close]);
+  if (!ask) return null;
+  return (
+    <div className="scrim" onPointerDown={close}>
+      <div className="dialog" role="alertdialog" aria-label={ask.title} onPointerDown={(e) => e.stopPropagation()}>
+        <h2>{ask.title}</h2>
+        <p>{ask.body}</p>
+        <div className="dialog-actions">
+          <button className="btn-plain" onClick={close}>Cancel</button>
+          <button className="btn-danger" autoFocus onClick={() => { close(); ask.run(); }}>{ask.action}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const useNotice = create<{ text: string; show: (t: string) => void }>((set) => ({
+  text: '', show: (text) => { set({ text }); setTimeout(() => set((s) => (s.text === text ? { text: '' } : s)), 3500); },
+}));
+export const notify = (text: string) => useNotice.getState().show(text);
+
+export function ToolButton({ icon, label, active, onClick, disabled, title }: { icon: string; label: string; active?: boolean; onClick: () => void; disabled?: boolean; title?: string }) {
+  return <button className="tool" aria-pressed={active} disabled={disabled} title={title} onClick={onClick}><Icon name={icon} />{label}</button>;
+}
+
+// ---- project tree --------------------------------------------------------------
+
+function RenameInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
+  const [text, setText] = useState(value);
+  return <input className="rename" autoFocus value={text} aria-label="Name" onFocus={(e) => e.currentTarget.select()} onChange={(e) => setText(e.target.value)}
+    onClick={(e) => e.stopPropagation()} onBlur={() => onDone(text)} onKeyDown={(e) => { if (e.key === 'Enter') onDone(text); if (e.key === 'Escape') onDone(null); e.stopPropagation(); }} />;
+}
+
+function newItemOf(kind: ItemKind, folderId: string | null, example = false): Item {
+  const def = kindDef(kind);
+  const doc = (example ? def.example() : def.blank()) as { name: string };
+  return makeItem(kind, doc.name, doc, folderId);
+}
+
+function ProjectTree() {
+  const ws = useWorkspace();
+  const system = useSettings((s) => s.system);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const p = ws.project;
+  const kinds = Object.keys(KINDS) as ItemKind[];
+
+  const addMenu = (folderId: string | null): MenuItem[] => [
+    ...kinds.map((k) => ({ label: `New ${kindDef(k).label.toLowerCase()}`, run: () => ws.addItem(newItemOf(k, folderId)) })),
+    { label: 'New folder', separatorBefore: true, run: () => { const id = ws.addFolder(folderId); setRenaming(id); } },
+  ];
+  const moveTargets = (item: Item): MenuItem[] => [
+    ...(item.folderId ? [{ label: 'Move to top level', run: () => ws.moveItem(item.id, null) }] : []),
+    ...p.folders.filter((f) => f.id !== item.folderId).map((f) => ({ label: `Move to ${f.name}`, run: () => ws.moveItem(item.id, f.id) })),
+  ];
+  const renameItem = (item: Item, name: string | null) => {
+    setRenaming(null);
+    if (!name?.trim() || name === item.name) return;
+    // the open calculation is renamed through its tool so the change can be undone there
+    if (item.id === ws.activeId) kindDef(item.kind).store.getState().commit((d: object) => ({ ...d, name: name.trim() }));
+    else ws.renameItem(item.id, name);
+  };
+
+  const itemRow = (item: Item, depth: number) => (
+    <li key={item.id} className={`pick${item.id === ws.activeId ? ' on' : ''}`} style={{ paddingLeft: 10 + depth * 14 }} onClick={() => ws.setActive(item.id)} onDoubleClick={() => setRenaming(item.id)}>
+      <Icon name={KINDS[item.kind]?.icon ?? 'report'} />
+      {renaming === item.id ? <RenameInput value={item.name} onDone={(v) => renameItem(item, v)} /> : <span className="grow">{item.name}</span>}
+      <Menu className="row-more" label={`Actions for ${item.name}`} trigger="⋯" items={[
+        { label: 'Rename', run: () => setRenaming(item.id) },
+        ...moveTargets(item),
+        { label: 'Export as zip', separatorBefore: true, run: () => exportZip(p, { itemId: item.id }, itemFigure, system) },
+        { label: 'Save calculation file', run: () => saveItemFile(item) },
+        { label: 'Delete', separatorBefore: true, run: () => confirmAction({ title: `Delete "${item.name}"?`, body: 'The calculation, its notes and its saved versions are removed from this project.', action: 'Delete', run: () => ws.deleteItem(item.id) }) },
+      ]} />
+    </li>
+  );
+  const folderRows = (parentId: string | null, depth: number): ReactNode[] => [
+    ...p.folders.filter((f) => f.parentId === parentId).flatMap((f: Folder) => {
+      const open = !closed.has(f.id);
+      const count = p.items.filter((i) => i.folderId === f.id).length;
+      return [
+        <li key={f.id} className="pick head" style={{ paddingLeft: 10 + depth * 14 }} onDoubleClick={() => setRenaming(f.id)}
+          onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
+          <Icon name={open ? 'folderOpen' : 'folder'} />
+          {renaming === f.id ? <RenameInput value={f.name} onDone={(v) => { setRenaming(null); if (v) ws.renameFolder(f.id, v); }} /> : <span className="grow">{f.name}</span>}
+          <Menu className="row-more" label={`Actions for ${f.name}`} trigger="⋯" items={[
+            ...addMenu(f.id),
+            { label: 'Rename', separatorBefore: true, run: () => setRenaming(f.id) },
+            { label: 'Export folder as zip', run: () => exportZip(p, { folderId: f.id }, itemFigure, system) },
+            { label: 'Delete folder', separatorBefore: true, run: () => (count || p.folders.some((q) => q.parentId === f.id)
+              ? confirmAction({ title: `Delete folder "${f.name}"?`, body: 'Everything inside it is removed from this project, including saved versions.', action: 'Delete folder', run: () => ws.deleteFolder(f.id) })
+              : ws.deleteFolder(f.id)) },
+          ]} />
+        </li>,
+        ...(open ? folderRows(f.id, depth + 1) : []),
+      ];
+    }),
+    ...p.items.filter((i) => i.folderId === parentId).map((i) => itemRow(i, depth)),
+  ];
+
+  return (
+    <>
+      <div className="phead"><span className="title">{p.name}</span><Menu className="head-add" label="Add to project" trigger="+ New" items={addMenu(null)} /></div>
+      <ul className="tree project">
+        {folderRows(null, 0)}
+        {p.items.length === 0 && p.folders.length === 0 && <li className="empty">Empty project. Use “+ New” to add a calculation.</li>}
+      </ul>
+    </>
+  );
+}
+
+// ---- notes and versions --------------------------------------------------------
+
+function NotesView({ item }: { item: Item }) {
+  const setNotes = useWorkspace((s) => s.setNotes);
+  return (
+    <div className="page">
+      <div className="page-inner">
+        <h2>Notes for {item.name}</h2>
+        <p className="lead">Assumptions, load sources, decisions. Notes are kept with every saved version and go into reports and exports.</p>
+        <textarea className="notes" aria-label="Notes" value={item.notes} placeholder="Write notes here…" onChange={(e) => setNotes(e.target.value)} />
+      </div>
+    </div>
+  );
+}
+
+const when = (t: number) => new Date(t).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function VersionsView({ item }: { item: Item }) {
+  const { saveVersion, rewind, deleteVersion } = useWorkspace.getState();
+  const [label, setLabel] = useState('');
+  const save = () => { saveVersion(label); setLabel(''); notify('Version saved'); };
+  const unsaved = !item.versions[0] || item.versions[0].doc !== item.doc || item.versions[0].notes !== item.notes;
+  return (
+    <div className="page">
+      <div className="page-inner">
+        <h2>Versions of {item.name}</h2>
+        <p className="lead">Save a version when the design reaches a state worth keeping. Rewinding brings a version back and first saves where you are now, so nothing is lost.</p>
+        <form className="version-new" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <span className="field"><input aria-label="Version label" style={{ fontFamily: 'var(--ui)' }} placeholder="What changed? (optional)" value={label} onChange={(e) => setLabel(e.target.value)} /></span>
+          <button className="btn-go" type="submit">Save version</button>
+        </form>
+        <ol className="versions">
+          <li className="current"><span className="dot" /><div><b>Current state</b><span>{unsaved ? 'Has changes since the last saved version' : 'Same as the latest saved version'}</span></div></li>
+          {item.versions.map((v, i) => (
+            <li key={v.id}><span className="dot" />
+              <div><b>{v.label || (v.auto ? 'Automatic save' : `Version ${item.versions.length - i}`)}</b><span>{when(v.time)}{v.auto ? ', saved automatically' : ''}</span></div>
+              <button className="btn-plain" onClick={() => { rewind(v.id); notify(`Rewound to ${v.label || when(v.time)}`); }}>Rewind to this</button>
+              <button className="btn-plain quiet" aria-label="Delete version" title="Delete this version" onClick={() => deleteVersion(v.id)}><Icon name="trash" /></button>
+            </li>
+          ))}
+        </ol>
+        {item.versions.length === 0 && <p className="lead">No saved versions yet. Ctrl+S saves one at any time.</p>}
+      </div>
+    </div>
+  );
+}
+
+// ---- shell ---------------------------------------------------------------------
+
 interface ShellProps {
-  docName: string;
+  /** Extra entries for the File menu from the open tool (exports, report) */
   fileMenu: MenuItem[];
   ribbon: ReactNode;
+  /** Model tree of the open calculation */
   left: ReactNode;
+  viewLabel: string;
+  hint?: ReactNode;
   viewport: ReactNode;
   right: ReactNode;
   status: ReactNode;
 }
 
-export function Shell({ docName, fileMenu, ribbon, left, viewport, right, status }: ShellProps) {
-  const { module, setModule, system, setSystem } = useSettings();
+type Tab = 'view' | 'notes' | 'versions';
+
+export function Shell({ fileMenu, ribbon, left, viewLabel, hint, viewport, right, status }: ShellProps) {
+  const { system, setSystem } = useSettings();
+  const ws = useWorkspace();
+  const item = useWorkspace(activeItem);
+  const notice = useNotice((s) => s.text);
+  const [tab, setTab] = useState<Tab>('view');
+  const p = ws.project;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (item) { ws.saveVersion(''); notify('Version saved'); } }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [item, ws]);
+
+  const openFile = async () => {
+    try {
+      const f = await openProjectOrItemFile();
+      if (f?.project) { ws.importProject(f.project); notify(`Opened project ${f.project.name}`); }
+      else if (f?.item) { ws.addItem(makeItem(f.item.kind, f.item.name, f.item.doc, item?.folderId ?? null)); if (f.item.notes) ws.setNotes(f.item.notes); notify(`Added ${f.item.name} to this project`); }
+    } catch (e) { notify((e as Error).message); }
+  };
+  const first = (Object.keys(KINDS) as ItemKind[])[0];
+  const projectMenu: MenuItem[] = [
+    { label: 'New project', run: () => ws.newProject('New project', newItemOf(first, null)) },
+    { label: 'Open project or calculation file…', run: openFile },
+    { label: 'Save project file', hint: '.tbxproj', run: () => saveProjectFile(p) },
+    { label: 'Export project as zip', run: () => exportZip(p, {}, itemFigure, system) },
+    ...ws.projects.filter((s) => s.id !== p.id).slice(0, 8).map((s, i): MenuItem => ({ label: `Switch to ${s.name}`, separatorBefore: i === 0, run: () => void ws.switchProject(s.id) })),
+    { label: 'Delete this project…', separatorBefore: true, disabled: ws.projects.length < 2, run: () => confirmAction({
+      title: `Delete project "${p.name}"?`, body: 'All its calculations, notes and versions are removed from this device. Save a project file first if you may need it again.', action: 'Delete project',
+      run: async () => { const other = ws.projects.find((s) => s.id !== p.id); await ws.deleteProject(p.id); if (other) await ws.switchProject(other.id); } }) },
+  ];
+  const itemMenu: MenuItem[] = [
+    { label: 'Save version', hint: 'Ctrl+S', disabled: !item, run: () => { ws.saveVersion(''); notify('Version saved'); } },
+    { label: 'Save calculation file', hint: '.tbx', disabled: !item, run: () => item && saveItemFile(item) },
+    ...fileMenu,
+  ];
+
   return (
     <div className="shell">
       <header className="titlebar">
         <span className="brand">Toolbox Calculations</span>
-        {MODULES.map((m) => (
-          <button key={m.id} className={`mod${m.soon ? ' soon' : ''}`} aria-current={m.id === module} disabled={m.soon} title={m.soon ? 'Planned' : undefined}
-            onClick={() => !m.soon && setModule(m.id as ModuleId)}><Icon name={m.icon} />{m.label}</button>
-        ))}
-        <span className="doc">{docName}</span>
-        <Menu label="File" items={fileMenu} />
+        <Menu trigger="Project" items={projectMenu} align="left" />
+        <Menu trigger="File" items={itemMenu} align="left" />
+        <span className="doc"><ProjectName project={p} /> {item && <><i>/</i> {item.name}</>}</span>
+        {notice && <span className="notice" role="status">{notice}</span>}
         <div className="unit-toggle" role="group" aria-label="Units">
           <button aria-pressed={system === 'metric'} onClick={() => setSystem('metric')}>mm, N</button>
           <button aria-pressed={system === 'imperial'} onClick={() => setSystem('imperial')}>in, lbf</button>
         </div>
       </header>
       <div className="ribbon" role="toolbar">{ribbon}</div>
-      <aside className="side left">{left}</aside>
-      <section className="viewport">{viewport}</section>
+      <aside className="side left"><ProjectTree />{left}</aside>
+      <section className="viewport">
+        <div className="vtabs">
+          <button aria-pressed={tab === 'view'} onClick={() => setTab('view')}>{viewLabel}</button>
+          <button aria-pressed={tab === 'notes'} onClick={() => setTab('notes')}>Notes{item?.notes.trim() ? ' •' : ''}</button>
+          <button aria-pressed={tab === 'versions'} onClick={() => setTab('versions')}>Versions{item?.versions.length ? ` (${item.versions.length})` : ''}</button>
+          {tab === 'view' && <span className="hint">{hint}</span>}
+        </div>
+        {tab === 'view' || !item ? viewport : tab === 'notes' ? <NotesView item={item} /> : <VersionsView item={item} />}
+      </section>
       <aside className="side right">{right}</aside>
       <footer className="status">{status}</footer>
+      <ConfirmDialog />
     </div>
   );
 }
 
-export function ToolButton({ icon, label, active, onClick, disabled, title }: { icon: string; label: string; active?: boolean; onClick: () => void; disabled?: boolean; title?: string }) {
-  return <button className="tool" aria-pressed={active} disabled={disabled} title={title} onClick={onClick}><Icon name={icon} />{label}</button>;
+function ProjectName({ project }: { project: Project }) {
+  const rename = useWorkspace((s) => s.renameProject);
+  const [editing, setEditing] = useState(false);
+  if (editing) return <RenameInput value={project.name} onDone={(v) => { setEditing(false); if (v) rename(v); }} />;
+  return <button className="plain-name" title="Rename project" onClick={() => setEditing(true)}>{project.name}</button>;
+}
+
+/** Shown when the project has no calculation open. */
+export function EmptyShell() {
+  return <Shell fileMenu={[]} ribbon={<div className="grp" />} left={null} viewLabel="Model" viewport={<div className="page"><div className="page-inner"><h2>Nothing open</h2><p className="lead">Add a calculation with “+ New” in the project panel.</p></div></div>} right={<PanelHead title="Properties" />} status={<span>Ready</span>} />;
 }

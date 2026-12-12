@@ -1,6 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 
-/** A document with undo/redo and local persistence. */
+/** The document being edited by a tool, with undo/redo. The workspace owns storage. */
 export interface DocState<T> {
   doc: T;
   past: T[];
@@ -13,45 +13,32 @@ export interface DocState<T> {
   checkpoint: () => void;
   undo: () => void;
   redo: () => void;
-  replace: (doc: T) => void;
+  /** Swap in another document and forget the undo history (opening a different calculation). */
+  load: (doc: T) => void;
 }
 
 const LIMIT = 100;
+export type DocStore<T> = UseBoundStore<StoreApi<DocState<T>>>;
 
-export function createDocStore<T>(key: string, initial: () => T, revive?: (raw: unknown) => T | undefined): UseBoundStore<StoreApi<DocState<T>>> {
-  let start = initial();
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) start = (revive ? revive(JSON.parse(raw)) : (JSON.parse(raw) as T)) ?? start;
-  } catch { /* corrupt or unavailable storage: start fresh */ }
-
-  const save = (doc: T) => { try { localStorage.setItem(key, JSON.stringify(doc)); } catch { /* ignore */ } };
-
+export function createDocStore<T>(initial: () => T): DocStore<T> {
   return create<DocState<T>>((set, get) => ({
-    doc: start, past: [], future: [],
+    doc: initial(), past: [], future: [],
     commit: (fn) => {
       const { doc, past } = get();
       const next = fn(doc);
-      if (next === doc) return;
-      set({ doc: next, past: [...past.slice(-LIMIT + 1), doc], future: [] });
-      save(next);
+      if (next !== doc) set({ doc: next, past: [...past.slice(-LIMIT + 1), doc], future: [] });
     },
-    live: (fn) => { const next = fn(get().doc); set({ doc: next }); save(next); },
+    live: (fn) => set({ doc: fn(get().doc) }),
     checkpoint: () => { const { doc, past } = get(); set({ past: [...past.slice(-LIMIT + 1), doc], future: [] }); },
     undo: () => {
       const { doc, past, future } = get();
-      if (!past.length) return;
-      const prev = past[past.length - 1];
-      set({ doc: prev, past: past.slice(0, -1), future: [doc, ...future] });
-      save(prev);
+      if (past.length) set({ doc: past[past.length - 1], past: past.slice(0, -1), future: [doc, ...future] });
     },
     redo: () => {
       const { doc, past, future } = get();
-      if (!future.length) return;
-      set({ doc: future[0], past: [...past, doc], future: future.slice(1) });
-      save(future[0]);
+      if (future.length) set({ doc: future[0], past: [...past, doc], future: future.slice(1) });
     },
-    replace: (doc) => { set({ doc, past: [...get().past, get().doc], future: [] }); save(doc); },
+    load: (doc) => set({ doc, past: [], future: [] }),
   }));
 }
 

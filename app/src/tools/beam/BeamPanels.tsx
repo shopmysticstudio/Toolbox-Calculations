@@ -48,7 +48,7 @@ export function BeamTree({ doc, unit }: { doc: BeamDoc; unit: string }) {
   const u = unit;
   const pos = (x: number) => `${fmt(x, u)} ${u}`;
   return (
-    <ul className="tree">
+    <ul className="tree model">
       <li className={`head pick${selection === null ? ' on' : ''}`} onClick={() => select(null)}><Icon name="beam" />{doc.name}</li>
       <li className="head"><Icon name="pin" />Supports</li>
       {doc.supports.length === 0 && <li className="empty">None yet</li>}

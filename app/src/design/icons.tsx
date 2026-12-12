@@ -46,6 +46,8 @@ const PATHS: Record<string, ReactNode> = {
   image: <><rect x="3" y="4" width="14" height="12" /><path d="M3 13l4-4 4 4 2-2 4 4" /><circle cx="13" cy="8" r="1.2" /></>,
   column: <path d="M10 6v11M6 17h8M10 2v4M8 4l2 2 2-2" />,
   torque: <><path d="M4 10a6 6 0 1 1 6 6" /><path d="M10 13v6l-3-3" /></>,
+  folder: <path d="M2 5h6l2 2h8v9H2z" />,
+  folderOpen: <path d="M2 16V5h6l2 2h7v3M2 16l2.5-6H19l-2.5 6z" />,
   fit: <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />,
 };
 

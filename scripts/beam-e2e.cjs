@@ -29,7 +29,7 @@ const fs = require('fs');
   log('force field after "2 kN"', await force.inputValue());
 
   // 3. drag the roller support from 2000 to the right end
-  const roller = page.locator('.tree li', { hasText: 'Roller support' });
+  const roller = page.locator('.tree.model li', { hasText: 'Roller support' });
   await roller.click();
   const sx = (x) => box.x + 64 + (x / 2.4) * (box.width - 64 - 40);
   await page.mouse.move(sx(2.0), box.y + 135); await page.mouse.down();
@@ -41,18 +41,18 @@ const fs = require('fs');
   log('roller after undo', await page.getByLabel('Position').inputValue());
 
   // 5. delete the selection with the keyboard
-  await page.locator('.tree li', { hasText: 'Point load' }).last().click();
+  await page.locator('.tree.model li', { hasText: 'Point load' }).last().click();
   await page.keyboard.press('Delete');
   log('after delete', await items());
 
   // 6. remove all supports -> clear error message
-  for (const name of ['Pin support', 'Roller support']) { await page.locator('.tree li', { hasText: name }).click(); await page.keyboard.press('Delete'); }
+  for (const name of ['Pin support', 'Roller support']) { await page.locator('.tree.model li', { hasText: name }).click(); await page.keyboard.press('Delete'); }
   log('no supports message', await page.locator('.canvas-msg').innerText());
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
 
   // 7. imperial units
   await page.getByRole('button', { name: 'in, lbf' }).click();
-  await page.locator('.tree li.head').first().click();
+  await page.locator('.tree.model li.head').first().click();
   log('length in imperial', await page.getByLabel('Length').inputValue());
   await page.screenshot({ path: 'shots/beam-imperial.png' });
   await page.getByRole('button', { name: 'mm, N' }).click();

@@ -41,10 +41,7 @@ export const defaultBeam = (): BeamDoc => ({
   requiredSafety: 1.5,
 });
 
-export const useBeam = createDocStore<BeamDoc>('tbx.beam', defaultBeam, (raw) => {
-  const d = raw as Partial<BeamDoc> | null;
-  return d && d.kind === 'beam' && Array.isArray(d.supports) && Array.isArray(d.loads) ? (d as BeamDoc) : undefined;
-});
+export const useBeam = createDocStore<BeamDoc>(defaultBeam);
 
 export type BeamToolId = 'select' | SupportType | 'point' | 'dist' | 'moment';
 
