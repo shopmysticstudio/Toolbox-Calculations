@@ -22,9 +22,10 @@ export interface FlowSnapshot {
   stats: FlowStats;
 }
 
-export function snapshot(runner: FlowRunner, view: FieldView): FlowSnapshot | null {
-  if (!runner.ready || !runner.setup) return null;
-  const engine = runner.engine!, { nx, ny } = engine.grid, dx = runner.setup.dx;
+export async function snapshot(runner: FlowRunner, view: FieldView): Promise<FlowSnapshot | null> {
+  const engine = await runner.fields();
+  if (!engine || !runner.setup) return null;
+  const { nx, ny } = engine.grid, dx = runner.setup.dx;
   const field = view === 'none' ? 'speed' : view, stats = runner.stats();
   const canvas = document.createElement('canvas');
   // twice the grid, so the picture stays smooth when the sheet is enlarged
@@ -141,7 +142,7 @@ export async function flowFigureOf(doc: FlowDoc, system: UnitSystemId, seconds =
       runner.tick(40);
       await new Promise((r) => setTimeout(r, 0)); // let the window breathe
     }
-    return flowFigure(doc, units, snapshot(runner, 'speed'), theory);
+    return flowFigure(doc, units, await snapshot(runner, 'speed'), theory);
   } finally {
     runner.dispose();
   }

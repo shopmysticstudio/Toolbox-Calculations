@@ -19,7 +19,8 @@
         "minHeight": 560,
         "resizable": true,
         "fullscreen": false,
-        "backgroundColor": "#1b2026"
+        "backgroundColor": "#1b2026",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu"
       }
     ],
     "security": {

@@ -101,7 +101,7 @@ export default function Gearbox3D({ doc, scene, canvasRef }: { doc: GearboxDoc; 
   useEffect(() => {
     const el = host.current!;
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); }
     catch { el.textContent = '3D needs WebGL, which is not available on this device.'; el.className = 'canvas-msg'; return; }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     el.appendChild(renderer.domElement);

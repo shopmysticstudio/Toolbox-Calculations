@@ -18,7 +18,7 @@ const big = reynoldsText;
 const ICON: Record<Shape['kind'], string> = { ellipse: 'circle', rect: 'rect', airfoil: 'airfoil', outline: 'outline' };
 const fluidOptions = [...FLOW_FLUIDS.map((x) => ({ value: x.id as string, label: x.name })), { value: 'custom', label: 'Other fluid' }];
 const WALLS: { value: Walls; label: string }[] = [{ value: 'slip', label: 'Open stream' }, { value: 'noSlip', label: 'Solid walls' }];
-const DETAILS = (Object.keys(DETAIL) as Detail[]).map((value) => ({ value, label: DETAIL[value].label }));
+const DETAILS = (Object.keys(DETAIL) as Detail[]).map((value) => ({ value, label: `${DETAIL[value].label}, ${DETAIL[value].cells} cells` }));
 const RAD = Math.PI / 180;
 
 export function FlowTree({ doc, stats }: { doc: FlowDoc; stats: FlowStats }) {
@@ -217,9 +217,10 @@ export function FlowInspector({ doc, units }: { doc: FlowDoc; units: FlowUnits }
         <label>Height</label><NumField label="Tunnel height" value={doc.height} dim="length" unit={u.length} above={0} onChange={(height) => { commit((d) => ({ ...d, height: Math.max(height, d.length / 12) })); useFlowUi.getState().set({ camera: null }); }} />
         <label title="Open stream: the top and bottom let the flow slide, as in open air. Solid walls: the fluid sticks to them, as in a duct.">Top and bottom</label>
         <Segmented value={doc.walls} options={WALLS} onChange={(walls) => commit((d) => ({ ...d, walls }))} />
-        <label title="How finely the tunnel is divided. Finer shows more and takes longer to settle.">Detail</label>
-        <Segmented value={doc.detail} options={DETAILS} onChange={(detail) => commit((d) => ({ ...d, detail }))} />
+        <label title="How finely the tunnel is divided. Finer resolves a higher Reynolds number and takes longer to settle. The two finest are meant for a graphics card.">Detail</label>
+        <SelectField label="Detail" value={doc.detail} options={DETAILS} onChange={(detail) => commit((d) => ({ ...d, detail }))} />
       </div>
+      {stats.engine === 'cpu' && DETAIL[doc.detail].cells > 640 && <div className="checks"><div className="msg note">This much detail is meant for a graphics card. On the processor alone it runs, but takes minutes to settle.</div></div>}
       <PanelHead title="Results" note={stats.state === 'averaging' ? `mean of the last ${n(stats.window, 2)} s` : stats.state === 'settling' ? `settling, ${Math.round(stats.settled * 100)} %` : ''} />
       <div className="checks">
         {stats.state === 'failed' && <div className="msg bad">{stats.error}</div>}

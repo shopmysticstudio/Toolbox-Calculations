@@ -91,6 +91,7 @@ export default function FlowTool() {
   const { selection, tool, sketch, field, smoke, running, setTool, select, set } = useFlowUi();
   const stats = useFlowSim((s) => s.stats);
   const system = useSettings((s) => s.system);
+  const gpu = useSettings((s) => s.gpu), setGpu = useSettings((s) => s.setGpu);
   const notes = useWorkspace((w) => activeItem(w)?.notes ?? '');
   const units = useMemo(() => flowUnits(system), [system]);
   useSimulation(doc);
@@ -112,7 +113,7 @@ export default function FlowTool() {
   }, [selection, tool, sketch, undo, redo, commit, select, setTool, set]);
 
   const name = safeName(doc.name);
-  const figure = async () => flowFigure(doc, units, snapshot(flowRunner, field), await theoryFor(doc));
+  const figure = async () => flowFigure(doc, units, await snapshot(flowRunner, field), await theoryFor(doc));
   const exportSvg = async () => saveText(await figure(), `${name}.svg`, 'image/svg+xml');
   const exportPicture = () => {
     const canvas = viewCanvas(doc, 2000);
@@ -133,7 +134,7 @@ export default function FlowTool() {
       ...t.map((time, k) => [formatNumber(time, 6), ...series.flatMap((s) => [formatNumber(s.cl[k], 5), formatNumber(s.cd[k], 5)])])];
     saveText('﻿' + csv([['Shape', 'Reynolds number simulated', `Lift, ${units.force}`, `Drag, ${units.force}`, 'Lift coefficient', 'Drag coefficient'], ...forceRows(doc, flowRunner.stats(), units)]) + '\r\n\r\n' + csv(history), `${name}-forces.csv`, 'text/csv');
   };
-  const report = async () => { const theory = await theoryFor(doc), st = flowRunner.stats(); printReport(flowReport(doc, st, theory, units, notes, flowFigure(doc, units, snapshot(flowRunner, field), theory))); };
+  const report = async () => { const theory = await theoryFor(doc), st = flowRunner.stats(); printReport(flowReport(doc, st, theory, units, notes, flowFigure(doc, units, await snapshot(flowRunner, field), theory))); };
   const importFile = async () => {
     const file = await pickFile(IMPORT_ACCEPT);
     if (!file) return;
@@ -185,7 +186,12 @@ export default function FlowTool() {
         {largest > 0 && <span>Reynolds number <span className="num">{reShort(largest)}</span>{factor > 1.02 && <>, simulated at <span className="num">{reShort(largest / factor)}</span></>}</span>}
         <span className="right">
           <span className={stats.state === 'failed' ? 'badc' : stats.state === 'averaging' ? 'okc' : ''}>{state}</span>
-          {stats.setup && stats.state !== 'failed' && <span title={`${stats.setup.nx} by ${stats.setup.ny} cells, solved by the Rust solver as WebAssembly`}>{formatNumber(stats.time, 3)} s simulated{running && stats.rate > 0 ? `, ${Math.round(stats.rate)} steps a second` : ''}</span>}
+          {stats.setup && stats.state !== 'failed' && <span title={`${stats.setup.nx} by ${stats.setup.ny} cells`}>{formatNumber(stats.time, 3)} s simulated{running && stats.rate > 0 ? `, ${Math.round(stats.rate)} steps a second` : ''}</span>}
+          {stats.engine && <button className="status-pick" onClick={() => { setGpu(!gpu); void flowRunner.restart(doc).then(() => { extendRun(); publishStats(); set({ running: true }); }); }}
+            title={stats.engine === 'gpu' ? `The flow is being computed on the graphics card (${stats.engineLabel}). Click to use the processor instead.`
+              : gpu ? 'The flow is being computed on the processor: no graphics card that can take it was found.' : 'The flow is being computed on the processor. Click to use the graphics card.'}>
+            {stats.engine === 'gpu' ? `On the ${stats.engineLabel}` : 'On the processor'}
+          </button>}
         </span>
       </>}
     />

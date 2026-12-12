@@ -28,7 +28,9 @@ It is a Windows desktop app (Tauri); during development it also runs in a browse
   lists of points, SVG, DXF). The flow is simulated as you watch and shown as speed, pressure or
   vorticity with smoke lines; lift, drag, their coefficients and the vortex shedding frequency
   are averaged for each shape. Wing sections also get airfoil theory at the real Reynolds number:
-  lift, drag and moment, the pressure along the chord, and the lift curve and drag polar.
+  lift, drag and moment, the pressure along the chord, and the lift curve and drag polar. Where
+  there is a graphics card the simulation runs on it, which makes the two finest grids (up to
+  2048 by 1024 cells) practical.
 - **CAD sections**: open a model (STEP, IGES, STL, OBJ, 3MF) and cut it with a plane you drag
   along any axis or tilt, or open a drawing of a section (DXF, SVG). The cut is drawn hatched with
   its centroid, principal axes and shear centre, and gives area, second moments, elastic and
@@ -60,7 +62,15 @@ real Reynolds number, for attached flow.
 The solver is checked against the Schäfer–Turek channel benchmarks (steady: drag within 2.1 %;
 shedding at Reynolds 100: peak drag within 2.1 %, peak lift within 1 %, frequency within 1.1 %),
 and the airfoil theory against thin-airfoil lift, flat-plate boundary layers and measured section
-drag. See `crates/solvers/tests`.
+drag. See `crates/solvers/tests`. The graphics-card engine is checked against the processor one
+(`scripts/flow-gpu-check.cjs`): the same tunnels marched by both agree to a few parts in a million
+after 300 steps and give the same forces, and the steady benchmark comes out the same on both
+(drag coefficient 5.6965 and 5.6964).
+
+A finer grid is what a graphics card buys. The Reynolds number a grid resolves goes with the
+square of its fineness, so against "Fine" (640 cells along the tunnel) "Extra" (1280) resolves
+four times the Reynolds number and "Max" (2048) ten times. A run is held to a pace that is easy to
+watch, the stream crossing the tunnel in about five seconds, unless "Fast" is on.
 
 ### What a CAD section can and cannot say
 
@@ -107,9 +117,15 @@ WebAssembly (`app/public/solvers.wasm`, about 420 kB, fetched the first time a t
 bridge is `app/src/solver/index.ts`. The closed-form calculations (beams, rods, gears) stay in
 TypeScript: they take well under a millisecond and need no round trip.
 
-The flow simulation is the exception to the JSON round trip: it keeps its state between frames
-and hands the interface its velocity and pressure fields as views of its own memory, so it runs
-as WebAssembly (with SIMD) in the desktop app as well, at about 70 million cell updates a second.
+The flow simulation is the exception to the JSON round trip: it keeps its state between frames.
+It has two engines that march the same scheme. On the processor it is the Rust solver as
+WebAssembly (with SIMD), in the desktop app as well, at about 70 million cell updates a second on
+one core; the interface reads its velocity and pressure fields as views of its memory. On a
+graphics card it is a WebGPU compute shader (`app/src/tools/flow/gpu.ts`) that updates every cell
+at once: the Rust code still lays the tunnel out, and only the forces, the smoke markers and the
+coloured picture come back from the card each frame. The card is used when WebGPU offers one
+(WebView2 on Windows does; the WebKit view on Linux does not) and the processor otherwise, or if
+the card fails part-way. The status bar says which is running, and clicking it there switches.
 A CAD model is held the same way: the solver reads the file, welds it, and hands back its corners
 and triangles for the 3D view; half a million triangles read in under two seconds and cut in a
 few milliseconds.
@@ -188,6 +204,22 @@ node scripts/section-e2e.cjs
 The scripts use the dev server by default. To test a production build instead, run
 `pnpm --filter @tbx/app preview --port 4173` and set `TBX_URL=http://localhost:4173/`.
 `node scripts/perf.cjs` reports load time and the work done per drag step on that build.
+
+## Graphics card
+
+The 2D flow tool runs on the graphics card through WebGPU, and the 3D views draw through WebGL.
+On a laptop with two graphics cards the app asks for the fast one: the WebView is started with
+`--force_high_performance_gpu` (see `app/src-tauri/tauri.conf.json`), because Chromium on Windows
+ignores a page's own request for the high-performance card. The flow tool's status bar names the
+make of the card in use (for example "On the NVIDIA graphics card"). If it names the integrated
+one, set Windows' Settings > System > Display > Graphics to "High performance" for the app, or
+choose the card in the driver's control panel. Keeping the fast card awake costs battery; click
+the status bar entry to move the simulation back to the processor.
+
+`node scripts/flow-gpu-check.cjs` marches the same tunnels on both engines and compares them, runs
+the flow tool on the card, and with `BENCH=1` repeats the cylinder benchmark there. It starts
+Chromium with WebGPU switched on; without a graphics card that is a software stand-in, which gives
+the same numbers slowly, so the script checks correctness and says nothing about speed.
 
 ## Windows app
 

@@ -63,7 +63,7 @@ export function Section3D({ engine, revision, hidden, frame, axis, regions, onDr
     const el = host.current!;
     let renderer: THREE.WebGLRenderer;
     // a computer with no 3D graphics to offer still gets the section and its numbers
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { setBroken(true); return; }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch { setBroken(true); return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.localClippingEnabled = true;
     el.appendChild(renderer.domElement);

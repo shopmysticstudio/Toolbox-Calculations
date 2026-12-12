@@ -1,8 +1,12 @@
 // Drives one flow simulation: sets it up from the document, marches it a little each frame,
 // and keeps the force history that the results are read from.
 import { forceScale, rhythm, tunnelSetup, type TunnelSetup } from '@tbx/core';
-import { FlowEngine, type FlowConfig } from './engine';
-import { frontalHeight, isAirfoil, kinematicViscosity, refLength, reynolds, shapeRing, type FlowDoc, type Shape } from './model';
+import { FlowEngine, type Fields, type FlowConfig } from './engine';
+import { GpuFlowEngine } from './gpu';
+import { DETAIL, frontalHeight, isAirfoil, kinematicViscosity, refLength, reynolds, shapeRing, type FlowDoc, type Shape } from './model';
+import { useSettings } from '../../state/settings';
+
+export type Engine = FlowEngine | GpuFlowEngine;
 
 export interface BodyStats {
   id: string;
@@ -36,6 +40,9 @@ export interface FlowStats {
   bodies: BodyStats[];
   /** Steps a second the machine is managing */
   rate: number;
+  /** What is doing the sums: the graphics card or the processor, and what to call it */
+  engine: 'gpu' | 'cpu' | null;
+  engineLabel: string;
 }
 
 interface Sample { t: number; f: Float64Array }
@@ -43,8 +50,13 @@ interface Sample { t: number; f: Float64Array }
 /** What sets the simulation: anything else in the document (names, say) leaves a run alone. */
 export const simKey = (doc: FlowDoc) => JSON.stringify([doc.density, doc.viscosity, doc.speed, doc.length, doc.height, doc.walls, doc.detail, doc.shapes.map((s) => ({ ...s, name: '' }))]);
 
-const DETAIL_CELLS = { draft: 256, normal: 400, fine: 640 } as const;
 const HISTORY = 6000;
+/** How long the stream takes to cross the tunnel on screen when the flow is paced for watching, seconds */
+const WATCH_SECONDS = 5;
+/** The pace, in steps a second, at which the flow is easy to follow by eye */
+export const watchPace = (setup: TunnelSetup) => setup.nx / setup.latticeSpeed / WATCH_SECONDS;
+/** A software stand-in for a graphics card is slower than the processor solver; tests can ask for it all the same */
+const softwareCard = () => { try { return localStorage.getItem('tbx.gpu') === 'software'; } catch { return false; } };
 
 export function flowConfig(doc: FlowDoc, cells: number, caution = 1): { setup: TunnelSetup; config: FlowConfig } {
   const setup = tunnelSetup({ length: doc.length, height: doc.height, cells, speed: doc.speed, kinematicViscosity: kinematicViscosity(doc), frontal: doc.shapes.map(frontalHeight), reference: doc.shapes.map(refLength), caution });
@@ -64,35 +76,71 @@ export function bodyScale(r: FlowRunner): number {
 }
 
 export class FlowRunner {
-  engine: FlowEngine | null = null;
+  engine: Engine | null = null;
   setup: TunnelSetup | null = null;
   doc: FlowDoc | null = null;
   error: string | undefined;
   /** Counts runs, so a view can tell when the fields belong to a new one */
   generation = 0;
+  /** Steps a second to hold the flow to, so it can be followed by eye. Infinity: as fast as the machine goes. */
+  pace = Infinity;
   private shapes: Shape[] = [];
   private history: Sample[] = [];
   private caution = 1;
   private stepsPerMs = 0.5;
   private rate = 0;
   private cellsOverride: number | null = null;
+  private cpu: FlowEngine | null = null;
+  /** Undefined until tried; null where there is no card to use */
+  private gpu: GpuFlowEngine | null | undefined;
+  /** Times the card has let a run down: after two it is left alone */
+  private strikes = 0;
+  private cardOff = false;
+  /** Why the card was given up on, if it was */
+  cardTrouble: string | null = null;
+  private credit = 0; private lastTick = 0;
+  private batch = 1; private floor = Infinity;
+  private tally = { since: 0, steps: 0 };
 
-  /** `cells` fixes the grid regardless of the document's detail setting (used for exports). */
-  constructor(cells?: number) { this.cellsOverride = cells ?? null; }
+  /**
+   * `cells` fixes the grid regardless of the document's detail setting (used for exports).
+   * With `card`, the flow runs on the graphics card where there is one and the setting allows.
+   */
+  constructor(cells?: number, private card = false) { this.cellsOverride = cells ?? null; }
+
+  private async pick(): Promise<Engine> {
+    if (this.card && !this.cardOff && this.strikes < 2 && useSettings.getState().gpu && this.gpu !== null) {
+      this.gpu ??= await GpuFlowEngine.create(softwareCard()).catch(() => null);
+      if (this.gpu) { this.cpu?.stop(); return this.gpu; }
+    }
+    this.gpu?.stop();
+    return (this.cpu ??= await FlowEngine.create());
+  }
 
   /** Start again from rest with this document. */
   async restart(doc: FlowDoc, keepCaution = false): Promise<void> {
-    if (!keepCaution) this.caution = 1;
+    if (!keepCaution) { this.caution = 1; this.cardOff = false; }
     this.doc = doc;
     this.shapes = doc.shapes;
     this.history = [];
     this.error = undefined;
     this.generation++;
+    this.credit = 0; this.batch = 1; this.floor = Infinity;
     try {
-      this.engine ??= await FlowEngine.create();
-      const { setup, config } = flowConfig(doc, this.cellsOverride ?? DETAIL_CELLS[doc.detail], this.caution);
+      const { setup, config } = flowConfig(doc, this.cellsOverride ?? DETAIL[doc.detail].cells, this.caution);
+      let engine = await this.pick();
+      try {
+        engine.start(config);
+      } catch (e) {
+        if (engine.kind !== 'gpu') throw e;
+        // the card would not take it (too large a grid, say): the processor will, or will say what is wrong with the tunnel
+        this.cardOff = true;
+        this.cardTrouble = (e as Error).message;
+        engine = await this.pick();
+        engine.start(config);
+      }
+      this.engine = engine;
       this.setup = setup;
-      this.engine.start(config);
     } catch (e) {
       this.error = (e as Error).message;
       this.setup = null;
@@ -102,24 +150,78 @@ export class FlowRunner {
   get ready() { return !!this.engine && !!this.setup && !this.error; }
   get time() { return this.ready ? this.engine!.steps * this.setup!.dt : 0; }
 
-  /** March for about `budgetMs` of computing. Returns the number of steps done. */
-  tick(budgetMs: number): number {
+  /** The flow as it stands, a number for every cell. From the graphics card this takes a moment to fetch. */
+  async fields(): Promise<Fields | null> {
+    const engine = this.engine;
+    if (!this.ready || !engine) return null;
+    return engine.kind === 'gpu' ? engine.fields().catch(() => null) : engine;
+  }
+
+  private record(steps: number, forces: ArrayLike<number>, stride: number, from: number) {
+    const f = new Float64Array(2 * this.shapes.length);
+    for (let k = 0; k < this.shapes.length; k++) { f[2 * k] = forces[stride * k + from]; f[2 * k + 1] = forces[stride * k + from + 1]; }
+    this.history.push({ t: steps * this.setup!.dt, f });
+    if (this.history.length > HISTORY) this.history.splice(0, HISTORY / 4);
+  }
+
+  /**
+   * March for about `budgetMs` of computing, or with `go` false only take in what has already
+   * been computed. Returns the number of steps whose results arrived.
+   */
+  tick(budgetMs: number, go = true): number {
     if (!this.ready) return 0;
-    const engine = this.engine!, setup = this.setup!;
-    const want = Math.max(1, Math.min(400, Math.round(this.stepsPerMs * budgetMs)));
-    const t0 = performance.now();
-    const done = engine.run(want);
-    const ms = Math.max(0.05, performance.now() - t0);
-    if (done > 0) {
-      this.stepsPerMs = 0.8 * this.stepsPerMs + 0.2 * (done / ms);
-      this.rate = this.stepsPerMs * 1000;
-      const forces = engine.forces, f = new Float64Array(2 * this.shapes.length);
-      for (let k = 0; k < this.shapes.length; k++) { f[2 * k] = forces[4 * k + 2]; f[2 * k + 1] = forces[4 * k + 3]; }
-      this.history.push({ t: engine.steps * setup.dt, f });
-      if (this.history.length > HISTORY) this.history.splice(0, HISTORY / 4);
+    const engine = this.engine!, now = performance.now();
+    // hold to the pace: so many steps a second, and no catching up after a stall
+    let allow = Infinity;
+    if (!go) this.credit = 0;
+    else if (Number.isFinite(this.pace)) {
+      this.credit = Math.min(this.credit + (this.pace * Math.min(100, now - this.lastTick)) / 1000, Math.max(1, this.pace / 10));
+      allow = Math.floor(this.credit);
     }
+    this.lastTick = now;
+    let done = 0;
+    if (engine.kind === 'cpu') {
+      const want = Math.min(allow, Math.max(1, Math.min(400, Math.round(this.stepsPerMs * budgetMs))));
+      if (go && want >= 1) {
+        const t0 = performance.now();
+        done = engine.run(want);
+        if (done > 0) {
+          this.stepsPerMs = 0.8 * this.stepsPerMs + 0.2 * (done / Math.max(0.05, performance.now() - t0));
+          this.record(engine.steps, engine.forces, 4, 2);
+        }
+      }
+    } else {
+      const r = engine.poll();
+      if (r) {
+        done = r.done;
+        let at = engine.steps - r.done;
+        for (const s of r.samples) this.record((at += s.steps), s.forces, 2, 0);
+        // What a lot of steps costs is the time to get an answer back at all, plus so much a
+        // step: size the next lot to fill the budget, without more than doubling.
+        this.floor = Math.min(this.floor, r.ms);
+        const each = Math.max(1e-3, (r.ms - this.floor) / r.done);
+        this.batch = Math.max(1, Math.min(2 * r.done + 1, Math.round(budgetMs / each)));
+      }
+      if (engine.failed) { this.withoutCard(); return done; }
+      if (go && !engine.diverged) this.credit -= engine.launch(Math.min(allow, this.batch));
+    }
+    if (engine.kind === 'cpu') this.credit -= done;
+    if (done > 0) {
+      this.tally.steps += done;
+      if (now - this.tally.since > 500) { this.rate = (1000 * this.tally.steps) / (now - this.tally.since); this.tally = { since: now, steps: 0 }; }
+    } else if (now - this.tally.since > 2000) { this.tally = { since: now, steps: 0 }; }
     if (engine.diverged) this.recover();
     return done;
+  }
+
+  /** The graphics card gave up part-way: carry on from rest on the processor. */
+  private withoutCard() {
+    this.cardTrouble = this.gpu?.failed ?? 'It stopped answering.';
+    console.warn(`Flow: the graphics card was dropped. ${this.cardTrouble}`);
+    this.strikes++;
+    this.cardOff = true;
+    if (this.gpu?.failed) { this.gpu.stop(); this.gpu = undefined; }
+    if (this.doc) void this.restart(this.doc, true);
   }
 
   /** The flow ran away: start again with a slower lattice stream, which costs time but holds better. */
@@ -143,8 +245,9 @@ export class FlowRunner {
 
   stats(): FlowStats {
     const doc = this.doc, setup = this.setup;
-    if (this.error) return { state: 'failed', error: this.error, setup, time: 0, settled: 0, window: 0, bodies: [], rate: 0 };
-    if (!doc || !setup || !this.engine) return { state: 'starting', setup: null, time: 0, settled: 0, window: 0, bodies: [], rate: 0 };
+    const engine = this.engine?.kind ?? null, engineLabel = this.engine?.label ?? '';
+    if (this.error) return { state: 'failed', error: this.error, setup, time: 0, settled: 0, window: 0, bodies: [], rate: 0, engine, engineLabel };
+    if (!doc || !setup || !this.engine) return { state: 'starting', setup: null, time: 0, settled: 0, window: 0, bodies: [], rate: 0, engine, engineLabel };
     const time = this.time, settled = Math.min(1, time / setup.settleTime);
     // average over the latest stretch: everything since settling, but no more than the last three passes through the tunnel
     const from = Math.max(setup.settleTime, time - (3 * doc.length) / doc.speed);
@@ -170,8 +273,8 @@ export class FlowRunner {
         shedding: beat && beat.amplitude > 0.004 ? { frequency: beat.frequency, strouhal: (beat.frequency * across) / doc.speed } : null,
       };
     });
-    return { state: doc.shapes.length === 0 ? 'empty' : have ? 'averaging' : 'settling', setup, time, settled, window, bodies, rate: this.rate };
+    return { state: doc.shapes.length === 0 ? 'empty' : have ? 'averaging' : 'settling', setup, time, settled, window, bodies, rate: this.rate, engine, engineLabel };
   }
 
-  dispose() { this.engine?.stop(); this.engine = null; }
+  dispose() { this.cpu?.stop(); this.gpu?.stop(); this.engine = null; this.setup = null; }
 }

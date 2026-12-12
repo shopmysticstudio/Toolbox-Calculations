@@ -21,12 +21,28 @@ export interface FlowConfig {
   rampSteps: number;
   /** How the fluid relaxes at each step; the entropic scheme keeps a thin fluid free of grid noise */
   collision?: 'bgk' | 'regularized' | 'entropic';
+  /** Sub-grid viscosity constant; 0.14 if left out */
+  smagorinsky?: number;
+  /** Speed across the inlet: the same everywhere, or the profile of a long duct with `speed` its mean */
+  profile?: 'uniform' | 'parabolic';
+  /** Thicken the fluid near the outlet so vortices leave quietly; on if left out */
+  sponge?: boolean;
   /** Body outlines in cells; y up from the bottom row */
   bodies: { points: [number, number][] }[];
 }
 export interface FlowGrid { nx: number; ny: number; bodyCells: number[]; wallLinks: number[] }
 
-export class FlowEngine {
+/** The flow at one moment, a number per cell, row by row from the bottom */
+export interface Fields {
+  grid: Pick<FlowGrid, 'nx' | 'ny'>;
+  ux: Float32Array; uy: Float32Array; density: Float32Array;
+  /** 0 where there is fluid, otherwise the number of the body, counting from 1 */
+  solid: Uint8Array;
+}
+
+export class FlowEngine implements Fields {
+  readonly kind = 'cpu' as const;
+  readonly label = 'processor';
   grid: FlowGrid = { nx: 0, ny: 0, bodyCells: [], wallLinks: [] };
   private constructor(private x: FlowExports) {}
 

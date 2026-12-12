@@ -1,7 +1,8 @@
 // Turning the simulation's fields into a picture: a colour for every cell, and smoke lines
 // carried along by the flow.
 import type { FieldView } from './model';
-import type { FlowEngine } from './engine';
+import type { Fields } from './engine';
+import type { GpuFlowEngine, SmokeState, SmokeTarget } from './gpu';
 
 type Stop = [number, string];
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -45,16 +46,28 @@ const lut = (stops: Stop[]) => { let l = lutCache.get(stops); if (!l) lutCache.s
 export const cssRamp = (stops: Stop[]) => `linear-gradient(90deg, ${stops.map(([t, c]) => `${c} ${(t * 100).toFixed(0)}%`).join(', ')})`;
 
 /**
+ * What a field's value is multiplied by to land on the 256 colours. Speed runs from still to
+ * SPEED_TOP stream speeds; pressure and vorticity are centred on the middle colour, with full
+ * colour at a pressure coefficient of CP_RANGE, and at a spin of forty stream speeds per body
+ * length, which is about what a shed vortex has.
+ */
+function fieldScale(view: FieldView, stream: number, scaleCells: number): number {
+  if (view === 'speed') return 255 / (SPEED_TOP * stream);
+  if (view === 'pressure') return (2 / (3 * stream * stream)) * (127.5 / CP_RANGE);
+  return (127.5 * scaleCells) / (20 * stream);
+}
+
+/**
  * Colour every cell into `image` (nx by ny, top row first). `stream` is the stream speed in
  * lattice units and `scaleCells` a length typical of the bodies, in cells, for vorticity.
  */
-export function paintField(engine: FlowEngine, view: FieldView, image: ImageData, stream: number, scaleCells: number, palette: Palette = SCREEN) {
+export function paintField(engine: Fields, view: FieldView, image: ImageData, stream: number, scaleCells: number, palette: Palette = SCREEN) {
   const { nx, ny } = engine.grid;
   const px = new Uint32Array(image.data.buffer);
   if (view === 'none') { px.fill(0); return; }
   const ux = engine.ux, uy = engine.uy, solid = engine.solid;
   if (view === 'speed') {
-    const table = lut(palette.speed), k = 255 / (SPEED_TOP * stream);
+    const table = lut(palette.speed), k = fieldScale('speed', stream, scaleCells);
     for (let j = 0; j < ny; j++) {
       const row = j * nx, out = (ny - 1 - j) * nx;
       for (let i = 0; i < nx; i++) {
@@ -68,7 +81,7 @@ export function paintField(engine: FlowEngine, view: FieldView, image: ImageData
     let ref = 0;
     for (let j = 0; j < ny; j++) ref += rho[j * nx + 2];
     ref /= ny;
-    const k = (2 / (3 * stream * stream)) * (127.5 / CP_RANGE);
+    const k = fieldScale('pressure', stream, scaleCells);
     for (let j = 0; j < ny; j++) {
       const row = j * nx, out = (ny - 1 - j) * nx;
       for (let i = 0; i < nx; i++) {
@@ -77,8 +90,7 @@ export function paintField(engine: FlowEngine, view: FieldView, image: ImageData
       }
     }
   } else {
-    // full colour at a spin of forty stream speeds per body length: about what a shed vortex has
-    const table = lut(palette.diverging), k = (127.5 * scaleCells) / (20 * stream);
+    const table = lut(palette.diverging), k = fieldScale('vorticity', stream, scaleCells);
     for (let j = 0; j < ny; j++) {
       const row = j * nx, out = (ny - 1 - j) * nx, up = j < ny - 1 ? nx : 0, down = j > 0 ? nx : 0;
       for (let i = 0; i < nx; i++) {
@@ -98,7 +110,7 @@ export function paintField(engine: FlowEngine, view: FieldView, image: ImageData
 }
 
 /** Speed at a point in cell coordinates, blended from the four cells around it. Null inside a body or outside the tunnel. */
-export function sample(engine: FlowEngine, x: number, y: number): [number, number] | null {
+export function sample(engine: Fields, x: number, y: number): [number, number] | null {
   const { nx, ny } = engine.grid;
   const fx = x - 0.5, fy = y - 0.5;
   const i = Math.floor(fx), j = Math.floor(fy);
@@ -116,30 +128,44 @@ export function sample(engine: FlowEngine, x: number, y: number): [number, numbe
  * Smoke: a rake of points at the inlet each let go of a marker every so often; the markers
  * drift with the flow, and a line through each point's markers is what a smoke wire shows.
  */
-export class Smoke {
-  private x: Float32Array; private y: Float32Array;
-  private head = 0; private count = 0; private sinceRelease = 0;
+export class Smoke implements SmokeTarget {
+  /** Where each marker is, in cells. A marker that has left the tunnel or met a body has no x (or one below zero). */
+  x: Float32Array; y: Float32Array;
+  /** The marker let go last on each line, how many each line has, and how long since, in 1024ths of a step */
+  head = 0; count = 0; since = 0;
   readonly lines: number; readonly length: number;
+  /** A new marker each time the stream has moved three cells: that long, in 1024ths of a step */
+  readonly every: number;
   private rows: Float32Array;
-  constructor(private nx: number, private ny: number, private stream: number) {
+  constructor(private nx: number, private ny: number, stream: number) {
     this.lines = Math.max(8, Math.min(40, Math.round(ny / 7)));
     this.length = Math.ceil((nx / 3) * 1.5);
+    this.every = Math.max(1024, Math.round((3 / stream) * 1024));
     this.x = new Float32Array(this.lines * this.length).fill(NaN);
     this.y = new Float32Array(this.lines * this.length).fill(NaN);
     this.rows = Float32Array.from({ length: this.lines }, (_, k) => ((k + 0.5) / this.lines) * ny);
   }
 
-  /** Carry the markers along for `steps` time steps of the simulation. */
-  advance(engine: FlowEngine, steps: number) {
+  /** Move the release schedule on by `steps`, as `advance` does, without touching the markers. */
+  roll(state: SmokeState, steps: number) {
+    for (let left = steps; left > 0;) {
+      const h = Math.min(left, 8);
+      left -= h;
+      state.since += h * 1024;
+      if (state.since >= this.every) { state.since -= this.every; state.head = (state.head + 1) % this.length; state.count = Math.min(this.length, state.count + 1); }
+    }
+  }
+
+  /** Carry the markers along for `steps` time steps of the simulation. (The graphics-card engine does the same walk itself.) */
+  advance(engine: Fields, steps: number) {
     const { nx, ny } = this, ux = engine.ux, uy = engine.uy, solid = engine.solid;
-    const every = 3 / this.stream; // a new marker each time the stream has moved three cells
     let left = steps;
     while (left > 0) {
       const h = Math.min(left, 8);
       left -= h;
       for (let p = 0; p < this.x.length; p++) {
         const x = this.x[p];
-        if (x !== x) continue;
+        if (!(x >= 0)) continue;
         const y = this.y[p], fx = x - 0.5, fy = y - 0.5, i = fx | 0, j = fy | 0;
         if (fx < 0 || fy < 0 || i >= nx - 1 || j >= ny - 1) { this.x[p] = NaN; continue; }
         const c = j * nx + i;
@@ -148,9 +174,9 @@ export class Smoke {
         this.x[p] = x + h * ((1 - b) * ((1 - a) * ux[c] + a * ux[c + 1]) + b * ((1 - a) * ux[c + nx] + a * ux[c + nx + 1]));
         this.y[p] = y + h * ((1 - b) * ((1 - a) * uy[c] + a * uy[c + 1]) + b * ((1 - a) * uy[c + nx] + a * uy[c + nx + 1]));
       }
-      this.sinceRelease += h;
-      if (this.sinceRelease >= every) {
-        this.sinceRelease -= every;
+      this.since += h * 1024;
+      if (this.since >= this.every) {
+        this.since -= this.every;
         this.head = (this.head + 1) % this.length;
         this.count = Math.min(this.length, this.count + 1);
         for (let k = 0; k < this.lines; k++) { this.x[k * this.length + this.head] = 1.5; this.y[k * this.length + this.head] = this.rows[k]; }
@@ -169,7 +195,7 @@ export class Smoke {
       for (let n = 0; n < this.count; n++) {
         const p = k * this.length + ((this.head - n + this.length) % this.length), x = this.x[p];
         // a gap in the line where a marker was lost, or where neighbours have been pulled far apart
-        if (x !== x || (pen && Math.abs(x - lastX) + Math.abs(this.y[p] - lastY) > 14)) { pen = false; if (x !== x) continue; }
+        if (!(x >= 0) || (pen && Math.abs(x - lastX) + Math.abs(this.y[p] - lastY) > 14)) { pen = false; if (!(x >= 0)) continue; }
         if (pen) ctx.lineTo(sx(x), sy(this.y[p])); else ctx.moveTo(sx(x), sy(this.y[p]));
         pen = true; lastX = x; lastY = this.y[p];
       }
@@ -182,7 +208,7 @@ export class Smoke {
  * Streamlines of the flow as it stands, for a still picture: lines started across the inlet
  * and followed downstream. Returned in cell coordinates.
  */
-export function streamlines(engine: FlowEngine, count: number): [number, number][][] {
+export function streamlines(engine: Fields, count: number): [number, number][][] {
   const { nx, ny } = engine.grid, out: [number, number][][] = [];
   for (let k = 0; k < count; k++) {
     const line: [number, number][] = [];
@@ -203,7 +229,7 @@ export function streamlines(engine: FlowEngine, count: number): [number, number]
 }
 
 interface Buffers { image: ImageData; canvas: HTMLCanvasElement }
-const buffers = new WeakMap<FlowEngine, Buffers>();
+const buffers = new WeakMap<Fields, Buffers>();
 
 export interface TunnelPicture {
   field: FieldView; palette: Palette;
@@ -216,19 +242,27 @@ export interface TunnelPicture {
   bodies?: [number, number][][];
 }
 
-/** Paint the tunnel as it stands onto a canvas: the coloured field, then smoke, then the bodies. */
-export function drawTunnel(ctx: CanvasRenderingContext2D, engine: FlowEngine, p: TunnelPicture) {
+/**
+ * Paint the tunnel as it stands onto a canvas: the coloured field, then smoke, then the bodies.
+ * The field comes from the numbers in `engine`, or, with the graphics-card engine, is drawn on
+ * the card and copied across.
+ */
+export function drawTunnel(ctx: CanvasRenderingContext2D, engine: Fields | GpuFlowEngine, p: TunnelPicture) {
   const { nx, ny } = engine.grid;
-  let b = buffers.get(engine);
-  if (!b || b.image.width !== nx || b.image.height !== ny) {
-    const canvas = document.createElement('canvas');
-    canvas.width = nx; canvas.height = ny;
-    buffers.set(engine, (b = { image: new ImageData(nx, ny), canvas }));
-  }
-  paintField(engine, p.field, b.image, p.stream, p.scaleCells, p.palette);
-  b.canvas.getContext('2d')!.putImageData(b.image, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(b.canvas, p.x, p.y, p.w, p.h);
+  if ('picture' in engine) {
+    if (p.field !== 'none') ctx.drawImage(engine.picture(p.field === 'speed' ? 0 : p.field === 'pressure' ? 1 : 2, fieldScale(p.field, p.stream, p.scaleCells), lut(p.field === 'speed' ? p.palette.speed : p.palette.diverging)), p.x, p.y, p.w, p.h);
+  } else {
+    let b = buffers.get(engine);
+    if (!b || b.image.width !== nx || b.image.height !== ny) {
+      const canvas = document.createElement('canvas');
+      canvas.width = nx; canvas.height = ny;
+      buffers.set(engine, (b = { image: new ImageData(nx, ny), canvas }));
+    }
+    paintField(engine, p.field, b.image, p.stream, p.scaleCells, p.palette);
+    b.canvas.getContext('2d')!.putImageData(b.image, 0, 0);
+    ctx.drawImage(b.canvas, p.x, p.y, p.w, p.h);
+  }
   const sx = (x: number) => p.x + (x / nx) * p.w, sy = (y: number) => p.y + p.h - (y / ny) * p.h;
   if (p.smoke) {
     ctx.save();

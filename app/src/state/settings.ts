@@ -6,8 +6,11 @@ export type ModuleId = 'beam' | 'rod' | 'gearbox' | 'pipes' | 'flow' | 'section'
 interface Settings {
   system: UnitSystemId;
   module: ModuleId;
+  /** Use the graphics card for simulations where there is one */
+  gpu: boolean;
   setSystem: (s: UnitSystemId) => void;
   setModule: (m: ModuleId) => void;
+  setGpu: (on: boolean) => void;
 }
 
 const saved = (() => {
@@ -15,12 +18,14 @@ const saved = (() => {
 })();
 
 export const useSettings = create<Settings>((set, get) => {
-  const persist = () => { const { system, module } = get(); try { localStorage.setItem('tbx.settings', JSON.stringify({ system, module })); } catch { /* storage unavailable */ } };
+  const persist = () => { const { system, module, gpu } = get(); try { localStorage.setItem('tbx.settings', JSON.stringify({ system, module, gpu })); } catch { /* storage unavailable */ } };
   return {
     system: saved.system === 'imperial' ? 'imperial' : 'metric',
     module: saved.module ?? 'beam',
+    gpu: saved.gpu !== false,
     setSystem: (system) => { set({ system }); persist(); },
     setModule: (module) => { set({ module }); persist(); },
+    setGpu: (gpu) => { set({ gpu }); persist(); },
   };
 });
 

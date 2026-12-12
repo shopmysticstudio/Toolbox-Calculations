@@ -7,7 +7,7 @@ import { useSize } from '../beam/BeamCanvas';
 import { fitFlow, FlowDrawing, flowLayout, ShapeHandles, type Camera, type FlowUnits } from './FlowDrawing';
 import { addShape, finishSketch, moveCorner, patchShape, shapeById, useFlow, useFlowUi, type FieldView, type FlowDoc } from './model';
 import { CP_RANGE, cssRamp, drawTunnel, SCREEN, Smoke, SPEED_TOP } from './render';
-import { bodyScale } from './runner';
+import { bodyScale, watchPace } from './runner';
 import { extendRun, flowRunner, flowView, publishStats, useFlowSim } from './sim';
 
 interface Drag { kind: 'move' | 'turn' | 'corner' | 'pan' | 'sketch'; id?: string; corner?: number; hit: boolean; px: number; py: number; orig: FlowDoc; cam: Camera; moved: boolean; trail: Pt[] }
@@ -18,7 +18,7 @@ const nice = (v: number) => { const p = 10 ** Math.floor(Math.log10(v)), m = v /
 export function FlowCanvas({ units }: { units: FlowUnits }) {
   const doc = useFlow((s) => s.doc);
   const { live, checkpoint, commit } = useFlow.getState();
-  const { selection, tool, sketch, camera, field, smoke, running, select, setTool, set } = useFlowUi();
+  const { selection, tool, sketch, camera, field, smoke, running, fast, select, setTool, set } = useFlowUi();
   const stats = useFlowSim((s) => s.stats);
   const [ref, size] = useSize<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -30,8 +30,8 @@ export function FlowCanvas({ units }: { units: FlowUnits }) {
   const fit = useMemo(() => fitFlow(doc, size.w, size.h), [doc.length, doc.height, size.w, size.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const cam = camera ?? fit, lay = flowLayout(cam);
   // the drawing loop outlives renders: it reads the latest of everything through this
-  const live_ = useRef({ cam, field, smoke, running, w: size.w, h: size.h });
-  live_.current = { cam, field, smoke, running, w: size.w, h: size.h };
+  const live_ = useRef({ cam, field, smoke, running, fast, w: size.w, h: size.h });
+  live_.current = { cam, field, smoke, running, fast, w: size.w, h: size.h };
   const snap = nice(doc.length / 200);
 
   // ---- the simulation and its picture ----
@@ -45,16 +45,18 @@ export function FlowCanvas({ units }: { units: FlowUnits }) {
         if (generation !== r.generation) {
           generation = r.generation;
           flowView.smoke = new Smoke(r.engine!.grid.nx, r.engine!.grid.ny, r.setup!.latticeSpeed);
+          // the graphics card carries the smoke along itself; on the processor it is done here
+          if (r.engine!.kind === 'gpu') r.engine!.attachSmoke(flowView.smoke);
           drawn = '';
         }
-        if (v.running && !document.hidden) {
-          const done = r.tick(9);
-          if (done && r.ready && generation === r.generation) flowView.smoke?.advance(r.engine!, done);
-          if (r.time >= useFlowSim.getState().until) useFlowUi.getState().set({ running: false });
-        }
+        const go = v.running && !document.hidden;
+        r.pace = v.fast ? Infinity : watchPace(r.setup!);
+        const done = r.tick(r.engine!.kind === 'gpu' ? 12 : 9, go);
+        if (done && r.ready && generation === r.generation && r.engine!.kind === 'cpu') flowView.smoke?.advance(r.engine!, done);
+        if (go && r.time >= useFlowSim.getState().until) useFlowUi.getState().set({ running: false });
       }
       const dpr = window.devicePixelRatio || 1;
-      const key = [generation, r.ready ? r.engine!.steps : -1, v.field, v.smoke, v.cam.x, v.cam.y, v.cam.k, v.w, v.h, dpr].join();
+      const key = [generation, r.ready ? r.engine!.steps : -1, r.engine?.kind === 'gpu' ? r.engine.pictureVersion : 0, v.field, v.smoke, v.cam.x, v.cam.y, v.cam.k, v.w, v.h, dpr].join();
       if (key !== drawn) {
         drawn = key;
         if (cv.width !== Math.round(v.w * dpr) || cv.height !== Math.round(v.h * dpr)) { cv.width = Math.round(v.w * dpr); cv.height = Math.round(v.h * dpr); }
@@ -212,6 +214,7 @@ export function FlowCanvas({ units }: { units: FlowUnits }) {
       </div>
       <div className="canvas-bar right">
         <button onClick={toggleRun} title={running ? 'Hold the flow where it is' : 'Carry on from here'}><Icon name={running ? 'pause' : 'play'} />{running ? 'Pause' : 'Run'}</button>
+        <button aria-pressed={fast} onClick={() => set({ fast: !fast })} title="Run as fast as this machine can, to get to the settled forces sooner. Off, the flow is held to a pace that is easy to watch.">Fast</button>
         <button onClick={() => { void flowRunner.restart(doc).then(() => { extendRun(); set({ running: true }); }); }} title="Start the stream again from rest">Restart</button>
         <button onClick={() => centreZoom(1 / 1.25)} aria-label="Zoom out">−</button>
         <button onClick={() => centreZoom(1.25)} aria-label="Zoom in">+</button>

@@ -89,11 +89,13 @@ mod wasm {
 /// straight out of memory to draw them.
 #[cfg(target_arch = "wasm32")]
 mod flow_wasm {
-    use super::flow2d::{Config, Sim};
+    use super::flow2d::{Config, Geometry, Sim};
     use serde_json::json;
     use std::sync::Mutex;
 
     static SIM: Mutex<Option<Sim>> = Mutex::new(None);
+    /// The tunnel laid out for an engine that marches the flow elsewhere (on the graphics card)
+    static LAYOUT: Mutex<Option<(Geometry, Vec<u32>)>> = Mutex::new(None);
     /// Force on each body: x and y from the last step, then x and y averaged over the last run
     static FORCES: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
@@ -173,10 +175,48 @@ mod flow_wasm {
         }
     }
 
-    /// Drop the simulation and free its memory.
+    /// Lay the tunnel out without starting a simulation here: which cells the bodies fill and
+    /// where their outlines cross the lattice. Replies like `tbx_solve`, with the number of links.
+    ///
+    /// # Safety
+    /// `ptr` must point at `len` bytes of UTF-8 written by the caller.
+    #[no_mangle]
+    pub unsafe extern "C" fn tbx_flow_layout(ptr: *const u8, len: usize) -> *mut u8 {
+        let text = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap_or("");
+        let made = serde_json::from_str::<Config>(text).map_err(|e| format!("The solver could not read the tunnel: {e}")).and_then(|cfg| Geometry::new(&cfg));
+        let mut slot = LAYOUT.lock().unwrap();
+        match made {
+            Ok(geo) => {
+                let links = geo.packed_links();
+                let out = json!({ "ok": true, "result": { "nx": geo.nx, "ny": geo.ny, "bodyCells": geo.body_cells, "wallLinks": geo.wall_links(), "links": links.len() / 3 } });
+                *slot = Some((geo, links));
+                reply(out.to_string())
+            }
+            Err(error) => {
+                *slot = None;
+                reply(json!({ "ok": false, "error": error }).to_string())
+            }
+        }
+    }
+
+    /// Where the layout lives in memory: 0 which body fills each cell (u8, 0 for fluid),
+    /// 1 the wall links (three u32 each: cell, direction and body, bits of the fluid fraction).
+    #[no_mangle]
+    pub extern "C" fn tbx_flow_layout_field(which: u32) -> *const u8 {
+        let slot = LAYOUT.lock().unwrap();
+        let Some((geo, links)) = slot.as_ref() else { return std::ptr::null() };
+        match which {
+            0 => geo.solid.as_ptr(),
+            1 => links.as_ptr() as *const u8,
+            _ => std::ptr::null(),
+        }
+    }
+
+    /// Drop the simulation and the layout and free their memory.
     #[no_mangle]
     pub extern "C" fn tbx_flow_stop() {
         *SIM.lock().unwrap() = None;
+        *LAYOUT.lock().unwrap() = None;
     }
 }
 

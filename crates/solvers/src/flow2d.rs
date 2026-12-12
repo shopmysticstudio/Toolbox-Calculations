@@ -114,6 +114,26 @@ struct Link {
     q: f32,
 }
 
+/// Where the bodies sit on the grid: which cells they fill, and where each lattice link from
+/// a fluid cell meets a body's outline. Built once for a run, by whichever engine marches it.
+pub struct Geometry {
+    pub nx: usize,
+    pub ny: usize,
+    /// 0 for fluid, otherwise the body number plus one
+    pub solid: Vec<u8>,
+    /// Cells inside each body
+    pub body_cells: Vec<u32>,
+    /// 0 interior fluid, 1 fluid next to something, 2 solid
+    kind: Vec<u8>,
+    /// Runs of interior cells along a row: first cell, length
+    spans: Vec<(u32, u32)>,
+    /// Fluid cells next to a wall, a body or the edge of the grid
+    edge_cells: Vec<u32>,
+    /// For each edge cell, where its wall links start in `links`; one extra entry at the end
+    edge_links: Vec<u32>,
+    links: Vec<Link>,
+}
+
 pub struct Sim {
     pub nx: usize,
     pub ny: usize,
@@ -306,8 +326,8 @@ fn interior<const M: u8>((f, g, rho, ux, uy, spans, tau_col, cs_term, nx, n): Sw
     }
 }
 
-impl Sim {
-    pub fn new(cfg: &Config) -> Result<Sim, String> {
+impl Geometry {
+    pub fn new(cfg: &Config) -> Result<Geometry, String> {
         let (nx, ny) = (cfg.nx, cfg.ny);
         if nx < 16 || ny < 8 || nx * ny > 4_000_000 {
             return Err("The grid must be at least 16 by 8 cells and no more than four million.".into());
@@ -400,6 +420,35 @@ impl Sim {
         }
         edge_links.push(links.len() as u32);
 
+        Ok(Geometry { nx, ny, solid, body_cells, kind, spans, edge_cells, edge_links, links })
+    }
+
+    /// Number of wall links on each body, a measure of how well the grid resolves it.
+    pub fn wall_links(&self) -> Vec<u32> {
+        let mut out = vec![0; self.body_cells.len()];
+        for l in &self.links {
+            out[l.body as usize] += 1;
+        }
+        out
+    }
+
+    /// Every wall link as three numbers: the fluid cell it starts from, its direction (low
+    /// byte) and body (next byte), and the bits of the fraction of the link that lies in the fluid.
+    pub fn packed_links(&self) -> Vec<u32> {
+        let mut out = Vec::with_capacity(3 * self.links.len());
+        for (k, &cell) in self.edge_cells.iter().enumerate() {
+            for l in &self.links[self.edge_links[k] as usize..self.edge_links[k + 1] as usize] {
+                out.extend_from_slice(&[cell, l.dir as u32 | (l.body as u32) << 8, l.q.to_bits()]);
+            }
+        }
+        out
+    }
+}
+
+impl Sim {
+    pub fn new(cfg: &Config) -> Result<Sim, String> {
+        let Geometry { nx, ny, solid, body_cells, kind, spans, edge_cells, edge_links, links } = Geometry::new(cfg)?;
+        let n = nx * ny;
         let tau = 3.0 * cfg.viscosity + 0.5;
         let sponge_from = (nx as f32 * 0.9) as usize;
         let tau_col: Vec<f32> = (0..nx)

@@ -31,11 +31,14 @@ export type Shape = EllipseShape | RectShape | AirfoilShape | OutlineShape;
 export type ShapeKind = Shape['kind'];
 
 export type Walls = 'slip' | 'noSlip';
-export type Detail = 'draft' | 'normal' | 'fine';
+export type Detail = 'draft' | 'normal' | 'fine' | 'extra' | 'max';
+/** Cells along the tunnel at each level of detail. The last two are meant for a graphics card. */
 export const DETAIL: Record<Detail, { label: string; cells: number }> = {
   draft: { label: 'Draft', cells: 256 },
   normal: { label: 'Normal', cells: 400 },
   fine: { label: 'Fine', cells: 640 },
+  extra: { label: 'Extra', cells: 1280 },
+  max: { label: 'Max', cells: 2048 },
 };
 
 export interface FlowDoc {
@@ -82,12 +85,14 @@ interface FlowUi {
   field: FieldView;
   smoke: boolean;
   running: boolean;
+  /** Run as fast as the machine goes, instead of at a pace that is easy to watch */
+  fast: boolean;
   select: (id: string | null) => void;
   setTool: (t: FlowToolId) => void;
-  set: (p: Partial<Pick<FlowUi, 'camera' | 'field' | 'smoke' | 'running' | 'sketch'>>) => void;
+  set: (p: Partial<Pick<FlowUi, 'camera' | 'field' | 'smoke' | 'running' | 'fast' | 'sketch'>>) => void;
 }
 export const useFlowUi = create<FlowUi>((set) => ({
-  selection: null, tool: 'select', sketch: [], camera: null, field: 'speed', smoke: true, running: true,
+  selection: null, tool: 'select', sketch: [], camera: null, field: 'speed', smoke: true, running: true, fast: false,
   select: (selection) => set({ selection }),
   setTool: (tool) => set({ tool, sketch: [] }),
   set: (p) => set(p),
