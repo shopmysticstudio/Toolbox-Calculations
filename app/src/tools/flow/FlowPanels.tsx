@@ -2,14 +2,16 @@ import { useMemo, type ReactNode } from 'react';
 import { formatNumber, fromSI } from '@tbx/core';
 import { Icon } from '../../design/icons';
 import { notify } from '../../design/Shell';
+import { safeName, saveText } from '../../export/files';
 import { NumField, PanelHead, Segmented, SelectField, TextField } from '../../design/ui';
 import type { FlowUnits } from './FlowDrawing';
 import {
-  DETAIL, FLOW_FLUIDS, duplicateShape, isAirfoil, kindLabel, nacaUnit, overlaps, patchShape, removeShape, reynolds, reynoldsText, shapeById, useFlow, useFlowUi,
+  DETAIL, FLOW_FLUIDS, MACH_LIMIT, PROCESSOR_CELLS, duplicateShape, machNumber, isAirfoil, kindLabel, nacaUnit, overlaps, patchShape, removeShape, reynolds, reynoldsText, shapeById, useFlow, useFlowUi,
   type AirfoilShape, type Detail, type EllipseShape, type FlowDoc, type OutlineShape, type RectShape, type Shape, type Walls,
 } from './model';
 import type { BodyStats, FlowStats } from './runner';
 import { flowRunner, useFlowSim } from './sim';
+import { runSweep, stopSweep, sweepAngles, sweepKey, useSweep, type Sweep } from './sweep';
 import { theoryCautions, useAirfoilTheory, type TheoryResult } from './theory';
 
 const f = (si: number, unit: string, sig = 3) => formatNumber(fromSI(si, unit), sig);
@@ -20,6 +22,28 @@ const fluidOptions = [...FLOW_FLUIDS.map((x) => ({ value: x.id as string, label:
 const WALLS: { value: Walls; label: string }[] = [{ value: 'slip', label: 'Open stream' }, { value: 'noSlip', label: 'Solid walls' }];
 const DETAILS = (Object.keys(DETAIL) as Detail[]).map((value) => ({ value, label: `${DETAIL[value].label}, ${DETAIL[value].cells} cells` }));
 const RAD = Math.PI / 180;
+/** Ends of the stream speed slider, m/s. It runs evenly in the logarithm, so each tenth of its travel is the same ratio. */
+const SPEED_LO = 0.1, SPEED_HI = 100;
+const round3 = (v: number) => Number(v.toPrecision(3));
+const tooFast = (doc: FlowDoc) => { const m = machNumber(doc); return m > MACH_LIMIT ? `The stream is at Mach ${n(m, 2)}. Above about Mach ${MACH_LIMIT} the fluid is squeezed as it passes, which neither the simulation nor the airfoil theory allows for: both treat it as incompressible. Expect the real forces to differ, more so the faster it goes, and near Mach 1 shock waves that are not shown here at all.` : null; };
+
+/** A slider under a field. Dragging it changes the study as it goes, and the whole drag undoes as one step. */
+function Slide({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  const { checkpoint } = useFlow.getState();
+  return <input className="full slide" type="range" aria-label={label} min={min} max={max} step={step} value={Math.max(min, Math.min(max, value))}
+    onPointerDown={checkpoint} onKeyDown={checkpoint} onChange={(e) => onChange(Number(e.target.value))} />;
+}
+
+/** Stream speed: a field to type in and a slider to drag. */
+function SpeedRows({ doc, unit }: { doc: FlowDoc; unit: string }) {
+  const { commit, live } = useFlow.getState();
+  return (
+    <>
+      <label>Stream speed</label><NumField label="Stream speed" value={doc.speed} dim="velocity" unit={unit} above={0} onChange={(speed) => commit((d) => ({ ...d, speed }))} />
+      <Slide label="Stream speed slider" value={Math.log10(doc.speed)} min={Math.log10(SPEED_LO)} max={Math.log10(SPEED_HI)} step={0.01} onChange={(v) => live((d) => ({ ...d, speed: round3(10 ** v) }))} />
+    </>
+  );
+}
 
 export function FlowTree({ doc, stats }: { doc: FlowDoc; stats: FlowStats }) {
   const { selection, select } = useFlowUi();
@@ -37,8 +61,8 @@ export function FlowTree({ doc, stats }: { doc: FlowDoc; stats: FlowStats }) {
 
 // ---- small charts --------------------------------------------------------------
 
-interface Series { points: [number, number][]; cls: string; label?: string }
-const W = 280, H = 150, L = 38, R = 30, T = 16, B = 26;
+interface Series { points: [number, number][]; cls: string; label?: string; /** Mark each point: for a curve of few, measured points */ dots?: boolean }
+const W = 280, H = 150, L = 38, R = 38, T = 16, B = 26;
 const span = (values: number[], pad = 0.08): [number, number] => {
   let lo = Math.min(...values), hi = Math.max(...values);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return [0, 1];
@@ -60,6 +84,7 @@ function Chart({ series, xName, yName, flipY, mark, label, zero = true }: { seri
       <path className="axis" d={`M${L} ${T}V${H - B}H${W - R}`} />
       {zero && y0 < 0 && y1 > 0 && <path className="guide zero" d={`M${L} ${sy(0)}H${W - R}`} />}
       {series.map((s) => <path key={s.cls} className={`curve ${s.cls}`} d={`M${s.points.map((p) => `${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`).join('L')}`} />)}
+      {series.map((s) => s.dots && s.points.map((p, i) => <circle key={`${s.cls}${i}`} className={`dot ${s.cls}`} cx={sx(p[0])} cy={sy(p[1])} r={2.2} />))}
       {series.map((s) => s.label && <text key={s.cls} className={`tag ${s.cls}`} x={W - R + 4} y={sy(s.points[s.points.length - 1][1]) + 3}>{s.label}</text>)}
       {mark && <><circle className="duty" cx={sx(mark.x)} cy={sy(mark.y)} r={4} /><text className="val" x={sx(mark.x) > W / 2 ? sx(mark.x) - 8 : sx(mark.x) + 8} y={sy(mark.y) + (sy(mark.y) < T + 14 ? 14 : -7)} textAnchor={sx(mark.x) > W / 2 ? 'end' : 'start'}>{mark.text}</text></>}
       <text x={L - 5} y={T + 4} textAnchor="end">{n(top, 2)}</text>
@@ -124,9 +149,66 @@ function TheoryBlock({ doc, shape, result, units }: { doc: FlowDoc; shape: Shape
   );
 }
 
-function SimBlock({ shape, body, stats, index, units, touching }: { shape: Shape; body: BodyStats | undefined; stats: FlowStats; index: number; units: FlowUnits; touching?: string[] }) {
+/** Lift and drag against angle, from running the simulation at one angle after another. */
+function SweepBlock({ doc, shape, theory }: { doc: FlowDoc; shape: Shape; theory: TheoryResult | null }) {
+  const { sweep, from, to, step, set } = useSweep();
+  const mine: Sweep | null = sweep && sweep.shapeId === shape.id ? sweep : null;
+  const busy = !!sweep?.running;
+  const angles = sweepAngles(from, to, step);
+  const pts = mine?.points ?? [];
+  const field = (label: string, value: number, key: 'from' | 'to' | 'step') => <><label>{label}</label><NumField label={`Sweep ${label.toLowerCase()}`} value={value * RAD} dim="angle" unit="°" onChange={(a) => set({ [key]: Math.round((a / RAD) * 1e6) / 1e6 })} /></>;
+  const lo = pts.length ? pts[0].angle : 0, hi = pts.length ? pts[pts.length - 1].angle : 0;
+  // theory over the same angles, to set beside the simulation
+  const calc = (theory?.theory?.points ?? []).map((p) => ({ angle: p.alpha / RAD, cl: p.cl, cd: p.cd })).filter((p) => p.angle >= lo - 1e-6 && p.angle <= hi + 1e-6);
+  const most = pts.reduce<typeof pts[number] | null>((m, p) => (!m || p.cl > m.cl ? p : m), null);
+  const best = pts.reduce<typeof pts[number] | null>((m, p) => (p.cd > 0 && (!m || p.cl / p.cd > m.cl / m.cd) ? p : m), null);
+  const exportCsv = () => {
+    const at = (a: number) => theory?.theory?.points.find((p) => Math.abs(p.alpha / RAD - a) < 1e-6);
+    const rows = [['Angle, °', 'Lift coefficient', 'Drag coefficient', 'Lift to drag', 'Lift coefficient swing', 'Strouhal number', ...(theory?.theory ? ['Theory lift coefficient', 'Theory drag coefficient'] : [])],
+      ...pts.map((p) => { const t = at(p.angle); return [formatNumber(p.angle, 4), formatNumber(p.cl, 5), formatNumber(p.cd, 5), p.cd > 0 ? formatNumber(p.cl / p.cd, 4) : '', p.swing !== null ? formatNumber(p.swing, 3) : '', p.strouhal !== null ? formatNumber(p.strouhal, 3) : '', ...(theory?.theory ? [t ? formatNumber(t.cl, 5) : '', t && t.cd !== null ? formatNumber(t.cd, 5) : ''] : [])]; })];
+    saveText('\uFEFF' + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\r\n'), `${safeName(`${doc.name} ${shape.name} angle sweep`)}.csv`, 'text/csv');
+  };
+  return (
+    <>
+      <PanelHead title="Angle sweep" note={mine?.running ? `run ${Math.min(pts.length + 1, mine.angles.length)} of ${mine.angles.length}` : pts.length ? `${pts.length} angles` : ''} />
+      <div className="props">
+        {field('From', from, 'from')}{field('To', to, 'to')}{field('In steps of', step, 'step')}
+        <div className="row-actions">
+          {busy ? <button onClick={stopSweep}>Stop the sweep</button>
+            : <button disabled={typeof angles === 'string' || doc.shapes.length === 0} title="Run the simulation at each angle in turn, flat out, and plot lift and drag against angle. The shape goes back to its angle afterwards." onClick={() => { if (typeof angles !== 'string') void runSweep(shape.id, angles); }}>Run the sweep{typeof angles !== 'string' ? `, ${angles.length} runs` : ''}</button>}
+          {pts.length > 1 && !busy && <button onClick={exportCsv}>Export (CSV)</button>}
+        </div>
+      </div>
+      {typeof angles === 'string' && !busy && <div className="checks"><div className="msg">{angles}</div></div>}
+      {pts.length > 1 && <>
+        <Chart label="Simulated lift coefficient against angle" xName="angle, °" yName="lift coefficient" series={[
+          { cls: 'a', label: 'sim', dots: true, points: pts.map((p): [number, number] => [p.angle, p.cl]) },
+          ...(calc.length > 1 ? [{ cls: 'b', label: 'theory', points: calc.map((p): [number, number] => [p.angle, p.cl]) }] : []),
+        ]} />
+        <Chart label="Simulated drag coefficient against angle" xName="angle, °" yName="drag coefficient" series={[
+          { cls: 'a', label: 'sim', dots: true, points: pts.map((p): [number, number] => [p.angle, p.cd]) },
+          ...(calc.filter((p) => p.cd !== null).length > 1 ? [{ cls: 'b', label: 'theory', points: calc.filter((p) => p.cd !== null).map((p): [number, number] => [p.angle, p.cd!]) }] : []),
+        ]} />
+        <div className="kv">
+          {most && <><span>Most lift</span><span>Cl {n(most.cl, 3)} at {n(most.angle, 3)}°</span></>}
+          {best && <><span>Best lift to drag</span><span>{n(best.cl / best.cd, 3)} at {n(best.angle, 3)}°</span></>}
+          <span>Simulated at Reynolds</span><span>{mine ? big(mine.simulated) : '–'}</span>
+        </div>
+      </>}
+      {mine && (mine.stopped || (!mine.running && mine.key !== sweepKey(doc, shape.id)) || (pts.length > 1 && mine.simulated < mine.reynolds * 0.98)) && <div className="checks">
+        {mine.stopped && <div className="msg">The sweep stopped early. {mine.stopped}</div>}
+        {!mine.running && mine.key !== sweepKey(doc, shape.id) && <div className="msg note">The study has changed since this sweep was run.</div>}
+        {pts.length > 1 && mine.simulated < mine.reynolds * 0.98 && <div className="msg note">The sweep ran at a Reynolds number of {big(mine.simulated)}, where the real stream is at {big(mine.reynolds)}: at the lower one a wing section stalls sooner and drags more{calc.length > 1 ? ', which is the gap to the theory curve. Theory in turn shows no stall' : ''}. More detail brings the two closer.</div>}
+      </div>}
+    </>
+  );
+}
+
+function SimBlock({ doc, shape, body, stats, index, units, touching }: { doc: FlowDoc; shape: Shape; body: BodyStats | undefined; stats: FlowStats; index: number; units: FlowUnits; touching?: string[] }) {
   const wait = stats.state === 'settling' || stats.state === 'starting';
   const notes: ReactNode[] = [];
+  const fast = tooFast(doc);
+  if (fast) notes.push(fast);
   if (body?.tooSmall) notes.push('This shape covers too few cells of the grid to measure. Make it larger, shorten the tunnel, or raise the detail.');
   else if (body && stats.setup && stats.setup.viscosityFactor > 1.02) notes.push(`This grid resolves the flow up to a Reynolds number of about ${big(body.simulated)}, so the simulation runs there, as if the fluid were ${n(stats.setup.viscosityFactor, 2)} times as viscous. Blunt shapes change little with Reynolds number; streamlined ones carry thicker boundary layers and more drag than in the real stream${isAirfoil(shape) ? ', and lose lift sooner. For the wing section itself, use the theory below' : ''}. More detail or a shorter tunnel brings the simulation closer.`);
   if (touching?.length) notes.unshift(`This shape overlaps ${touching.join(' and ')}. Forces on shapes that overlap mean nothing: move them apart, or draw them as one outline.`);
@@ -153,7 +235,7 @@ function SimBlock({ shape, body, stats, index, units, touching }: { shape: Shape
 
 export function FlowInspector({ doc, units }: { doc: FlowDoc; units: FlowUnits }) {
   const { selection, select } = useFlowUi();
-  const { commit } = useFlow.getState();
+  const { commit, live } = useFlow.getState();
   const stats = useFlowSim((s) => s.stats);
   const shape = shapeById(doc, selection);
   const theory = useAirfoilTheory(doc, shape);
@@ -190,12 +272,15 @@ export function FlowInspector({ doc, units }: { doc: FlowDoc; units: FlowUnits }
           <label title="Distance from the inlet to the middle of the shape">From the inlet</label><NumField label="From the inlet" value={shape.x} dim="length" unit={u.length} min={0} onChange={(x) => set({ x: Math.min(doc.length, x) })} />
           <label title="Height of the middle of the shape above the tunnel floor">Above the floor</label><NumField label="Above the floor" value={shape.y} dim="length" unit={u.length} min={0} onChange={(y) => set({ y: Math.min(doc.height, y) })} />
           <label title="Positive lifts the end facing the stream">{isAirfoil(shape) ? 'Angle of attack' : 'Turned by'}</label><NumField label="Angle" value={shape.angle * RAD} dim="angle" unit="°" onChange={(a) => set({ angle: Math.round((a / RAD) * 1e6) / 1e6 })} />
+          <Slide label="Angle slider" value={shape.angle} min={isAirfoil(shape) ? -30 : -90} max={isAirfoil(shape) ? 30 : 90} step={0.5} onChange={(angle) => live((d) => patchShape(d, shape.id, { angle }))} />
+          <SpeedRows doc={doc} unit={u.speed} />
           <div className="row-actions">
             <button onClick={() => { const made = duplicateShape(doc, shape.id); if (made) { commit(() => made.doc); select(made.id); } }}>Duplicate</button>
             <button className="danger" onClick={() => { commit((d) => removeShape(d, shape.id)); select(null); }}>Delete</button>
           </div>
         </div>
-        <SimBlock shape={shape} body={stats.bodies.find((b) => b.id === shape.id)} stats={stats} index={index} units={u} touching={touching.get(shape.id)} />
+        <SimBlock doc={doc} shape={shape} body={stats.bodies.find((b) => b.id === shape.id)} stats={stats} index={index} units={u} touching={touching.get(shape.id)} />
+        <SweepBlock doc={doc} shape={shape} theory={theory} />
         {theory && <TheoryBlock doc={doc} shape={shape} result={theory} units={u} />}
       </>
     );
@@ -211,16 +296,17 @@ export function FlowInspector({ doc, units }: { doc: FlowDoc; units: FlowUnits }
         <label>Fluid</label><SelectField label="Fluid" value={fluid ? doc.fluidId : 'custom'} options={fluidOptions} onChange={(id) => { const x = FLOW_FLUIDS.find((k) => k.id === id); commit((d) => (x ? { ...d, fluidId: id, density: x.density, viscosity: x.viscosity } : { ...d, fluidId: 'custom' })); }} />
         <label>Density</label><NumField label="Density" value={doc.density} dim="density" unit="kg/m³" above={0} onChange={(density) => commit((d) => ({ ...d, density, fluidId: 'custom' }))} />
         <label>Viscosity</label><NumField label="Viscosity" value={doc.viscosity} dim="viscosity" unit="mPa·s" above={0} onChange={(viscosity) => commit((d) => ({ ...d, viscosity, fluidId: 'custom' }))} />
-        <label>Stream speed</label><NumField label="Stream speed" value={doc.speed} dim="velocity" unit={u.speed} above={0} onChange={(speed) => commit((d) => ({ ...d, speed }))} />
+        <SpeedRows doc={doc} unit={u.speed} />
         <span className="hintline">Tunnel</span>
         <label>Length</label><NumField label="Tunnel length" value={doc.length} dim="length" unit={u.length} above={0} onChange={(length) => { commit((d) => ({ ...d, length: Math.min(length, d.height * 12) })); useFlowUi.getState().set({ camera: null }); }} />
         <label>Height</label><NumField label="Tunnel height" value={doc.height} dim="length" unit={u.length} above={0} onChange={(height) => { commit((d) => ({ ...d, height: Math.max(height, d.length / 12) })); useFlowUi.getState().set({ camera: null }); }} />
         <label title="Open stream: the top and bottom let the flow slide, as in open air. Solid walls: the fluid sticks to them, as in a duct.">Top and bottom</label>
         <Segmented value={doc.walls} options={WALLS} onChange={(walls) => commit((d) => ({ ...d, walls }))} />
-        <label title="How finely the tunnel is divided. Finer resolves a higher Reynolds number and takes longer to settle. The two finest are meant for a graphics card.">Detail</label>
+        <label title="How finely the tunnel is divided. Finer resolves a higher Reynolds number and takes longer to settle. Extra and Max are meant for a graphics card, and Ultra runs on nothing else.">Detail</label>
         <SelectField label="Detail" value={doc.detail} options={DETAILS} onChange={(detail) => commit((d) => ({ ...d, detail }))} />
       </div>
-      {stats.engine === 'cpu' && DETAIL[doc.detail].cells > 640 && <div className="checks"><div className="msg note">This much detail is meant for a graphics card. On the processor alone it runs, but takes minutes to settle.</div></div>}
+      {tooFast(doc) && <div className="checks"><div className="msg">{tooFast(doc)}</div></div>}
+      {stats.engine === 'cpu' && DETAIL[doc.detail].cells > 640 && DETAIL[doc.detail].cells <= PROCESSOR_CELLS && <div className="checks"><div className="msg note">This much detail is meant for a graphics card. On the processor alone it runs, but takes minutes to settle.</div></div>}
       <PanelHead title="Results" note={stats.state === 'averaging' ? `mean of the last ${n(stats.window, 2)} s` : stats.state === 'settling' ? `settling, ${Math.round(stats.settled * 100)} %` : ''} />
       <div className="checks">
         {stats.state === 'failed' && <div className="msg bad">{stats.error}</div>}

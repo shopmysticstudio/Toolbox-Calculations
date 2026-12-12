@@ -3,7 +3,7 @@
 import { forceScale, rhythm, tunnelSetup, type TunnelSetup } from '@tbx/core';
 import { FlowEngine, type Fields, type FlowConfig } from './engine';
 import { GpuFlowEngine, MAX_BATCH } from './gpu';
-import { DETAIL, frontalHeight, isAirfoil, kinematicViscosity, refLength, reynolds, shapeRing, type FlowDoc, type Shape } from './model';
+import { DETAIL, PROCESSOR_CELLS, frontalHeight, isAirfoil, kinematicViscosity, refLength, reynolds, shapeRing, type FlowDoc, type Shape } from './model';
 import { useSettings } from '../../state/settings';
 
 export type Engine = FlowEngine | GpuFlowEngine;
@@ -135,17 +135,26 @@ export class FlowRunner {
     this.generation++;
     this.credit = 0; this.batch = 1; this.floor = Infinity;
     try {
-      const { setup, config } = flowConfig(doc, this.cellsOverride ?? DETAIL[doc.detail].cells, this.caution);
+      const cells = this.cellsOverride ?? DETAIL[doc.detail].cells;
+      const { setup, config } = flowConfig(doc, cells, this.caution);
+      // the finest grids are for a graphics card alone: the processor would be hours over one run
+      const start = (engine: Engine) => {
+        if (engine.kind === 'cpu' && cells > PROCESSOR_CELLS) {
+          this.engine = engine; // so the status bar says where the flow stands, and offers the card
+          throw new Error(this.cardOff && this.cardTrouble ? `This much detail needs a graphics card, and this one would not take it. ${this.cardTrouble} Choose less detail.` : 'This much detail needs a graphics card. Choose less detail, or switch the graphics card on in the status bar.');
+        }
+        engine.start(config);
+      };
       let engine = await this.pick();
       try {
-        engine.start(config);
+        start(engine);
       } catch (e) {
         if (engine.kind !== 'gpu') throw e;
         // the card would not take it (too large a grid, say): the processor will, or will say what is wrong with the tunnel
         this.cardOff = true;
         this.cardTrouble = (e as Error).message;
         engine = await this.pick();
-        engine.start(config);
+        start(engine);
       }
       this.engine = engine;
       this.setup = setup;

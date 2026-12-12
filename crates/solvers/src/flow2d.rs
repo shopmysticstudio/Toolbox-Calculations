@@ -329,8 +329,9 @@ fn interior<const M: u8>((f, g, rho, ux, uy, spans, tau_col, cs_term, nx, n): Sw
 impl Geometry {
     pub fn new(cfg: &Config) -> Result<Geometry, String> {
         let (nx, ny) = (cfg.nx, cfg.ny);
-        if nx < 16 || ny < 8 || nx * ny > 4_000_000 {
-            return Err("The grid must be at least 16 by 8 cells and no more than four million.".into());
+        // the layout alone is light, and a graphics card carries far finer grids than `Sim` can
+        if nx < 16 || ny < 8 || nx * ny > 17_000_000 {
+            return Err("The grid must be at least 16 by 8 cells and no more than seventeen million.".into());
         }
         if !(cfg.speed > 0.0 && cfg.speed <= 0.2) {
             return Err("The lattice speed must be above zero and no more than 0.2.".into());
@@ -447,6 +448,9 @@ impl Geometry {
 
 impl Sim {
     pub fn new(cfg: &Config) -> Result<Sim, String> {
+        if cfg.nx * cfg.ny > 4_000_000 {
+            return Err("The grid must be no more than four million cells to run on the processor.".into());
+        }
         let Geometry { nx, ny, solid, body_cells, kind, spans, edge_cells, edge_links, links } = Geometry::new(cfg)?;
         let n = nx * ny;
         let tau = 3.0 * cfg.viscosity + 0.5;

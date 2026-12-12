@@ -266,6 +266,8 @@ textarea.notes:focus { border-color: var(--amber); }
 .canvas-msg.info { background: var(--panel); border-left-color: var(--amber); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); top: 52px; }
 .canvas-bar > button[aria-pressed="true"] { background: #4a3a1c; color: #ffe0ad; }
 .pump-chart .curve.b { stroke: var(--amber); } .pump-chart .tag { font-family: var(--ui); } .pump-chart .tag.a { fill: #6cc7e0; } .pump-chart .tag.b { fill: var(--amber); }
+.pump-chart .dot.a { fill: #6cc7e0; } .pump-chart .dot.b { fill: var(--amber); }
+.row-actions button:disabled { opacity: .45; cursor: default; }
 .pump-chart .guide.zero { stroke: #5a6673; stroke-dasharray: 2 3; opacity: 1; }
 .flow-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 5px 6px; align-items: center; }
 .flow-row .who { display: flex; gap: 6px; align-items: center; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .flow-row .who .ico { width: 14px; height: 14px; color: var(--muted); flex: none; }

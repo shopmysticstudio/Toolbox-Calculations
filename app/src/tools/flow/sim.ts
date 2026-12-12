@@ -11,7 +11,7 @@ export const flowView: { smoke: Smoke | null } = { smoke: null };
 // the dev server's test scripts look at the running simulation through this
 if (import.meta.env.DEV) (window as unknown as { tbxFlow?: unknown }).tbxFlow = { flowRunner, flowView };
 const NONE: FlowStats = { state: 'starting', setup: null, time: 0, settled: 0, window: 0, bodies: [], rate: 0, engine: null, engineLabel: '' };
-export const useFlowSim = create<{ stats: FlowStats; /** Simulated time at which the run pauses itself */ until: number }>(() => ({ stats: NONE, until: Infinity }));
+export const useFlowSim = create<{ stats: FlowStats; /** Simulated time at which the run pauses itself */ until: number; /** What the run under way was set up from: `simKey` of its document */ runKey: string }>(() => ({ stats: NONE, until: Infinity, runKey: '' }));
 export const publishStats = () => useFlowSim.setState({ stats: flowRunner.stats() });
 
 /** Let the run carry on for another eight passes of the stream through the tunnel. */

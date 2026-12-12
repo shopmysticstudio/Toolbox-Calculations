@@ -28,9 +28,11 @@ It is a Windows desktop app (Tauri); during development it also runs in a browse
   lists of points, SVG, DXF). The flow is simulated as you watch and shown as speed, pressure or
   vorticity with smoke lines; lift, drag, their coefficients and the vortex shedding frequency
   are averaged for each shape. Wing sections also get airfoil theory at the real Reynolds number:
-  lift, drag and moment, the pressure along the chord, and the lift curve and drag polar. Where
-  there is a graphics card the simulation runs on it, which makes the two finest grids (up to
-  2048 by 1024 cells) practical.
+  lift, drag and moment, the pressure along the chord, and the lift curve and drag polar. Sliders
+  turn a shape and set the stream speed, and an angle sweep runs the simulation at one angle
+  after another and plots lift and drag against angle, beside the theory for a wing section.
+  Where there is a graphics card the simulation runs on it, which makes the finer grids practical
+  (up to 2048 by 1024 cells) and the finest possible at all (4096 by 2048).
 - **CAD sections**: open a model (STEP, IGES, STL, OBJ, 3MF) and cut it with a plane you drag
   along any axis or tilt, or open a drawing of a section (DXF, SVG). The cut is drawn hatched with
   its centroid, principal axes and shear centre, and gives area, second moments, elastic and
@@ -77,6 +79,23 @@ watch, the stream crossing the tunnel in about five seconds, unless "Fast" is on
 laptop's RTX 5070 Ti takes the wing example from rest to the end of its averaging in 2 seconds at
 "Fine", 30 seconds at "Extra" and two minutes at "Max"; the processor alone needs about four
 minutes, forty minutes and three hours (see "Graphics card" for the figures).
+
+"Ultra" (4096 cells along the tunnel, 41 times the Reynolds number of "Fine") runs on a graphics
+card only: the processor is not offered it, and the study says so. It is fine enough to run the
+wing example at its real Reynolds number of 685 000 with no thickening of the fluid, and at zero
+angle gave a lift coefficient of 0.24 and a drag coefficient of 0.013 part-way through its
+averaging. It is slow even on the RTX: about four minutes to settle and, at the rate measured,
+close to half an hour for a whole run (the run was not carried to its end).
+
+An angle sweep (under a shape's forces) turns the shape through a range of angles in the open
+study, runs each flat out to the end of its averaging, and puts the shape back. Eleven angles of
+the wing example at "Fine" take 26 seconds on the RTX. The sweep is simulated at the Reynolds
+number the grid resolves, so at coarser detail a wing section shows more drag and an earlier,
+softer stall than the theory curve drawn beside it, which in turn shows no stall at all.
+
+The fluid is treated as incompressible, in the simulation and in the airfoil theory alike. That
+holds for liquids and for gases up to about Mach 0.3 (100 m/s in air); past that the study warns
+that real forces will differ, and nothing here shows shock waves.
 
 ### What a CAD section can and cannot say
 
@@ -239,12 +258,17 @@ with "Fast" on (cell updates are steps times the cells of the grid):
 | Fine   | 640 × 320   |               57 700 |                11.8 billion |                       480 |                       98 million |
 | Extra  | 1280 × 640  |                6 830 |                 5.6 billion |                        86 |                       71 million |
 | Max    | 2048 × 1024 |                2 540 |                 5.3 billion |                        32 |                       67 million |
+| Ultra  | 4096 × 2048 |                  380 |                 3.2 billion |                         – |                                – |
 
 With "Fast" off a run is held to the watching pace (853, 1 333, 2 133, 4 267 and 6 827 steps a
 second from Draft to Max). The card holds it up to Extra and at Max runs flat out; the processor
 holds it at Draft and Normal. The integrated Intel card manages 33 800, 5 000, 1 780, 390 and 110
 steps a second flat out: from Normal up about four times the processor, and a twentieth to a
-thirtieth of the RTX. At Max the simulation takes about 220 MB of the card's memory.
+thirtieth of the RTX. At Max the simulation takes about 220 MB of the card's memory. At Ultra its
+buffers come to about 0.8 GB (by their sizes; not measured), the card does fewer cell updates a
+second than at Max, and the odd frame is late (up to 48 ms where the others take 6): the picture
+read back with each lot is 33 MB there, which is the likely cause and has not been looked into.
+Ultra has not been tried on the Intel card.
 
 Two things in how the card is fed matter for these figures (`FlowRunner.feed` in
 `app/src/tools/flow/runner.ts`). The card is handed two lots of steps at a time and the next is

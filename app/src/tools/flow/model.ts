@@ -31,15 +31,18 @@ export type Shape = EllipseShape | RectShape | AirfoilShape | OutlineShape;
 export type ShapeKind = Shape['kind'];
 
 export type Walls = 'slip' | 'noSlip';
-export type Detail = 'draft' | 'normal' | 'fine' | 'extra' | 'max';
-/** Cells along the tunnel at each level of detail. The last two are meant for a graphics card. */
+export type Detail = 'draft' | 'normal' | 'fine' | 'extra' | 'max' | 'ultra';
+/** Cells along the tunnel at each level of detail. Those past Fine are meant for a graphics card, and Ultra runs on nothing else. */
 export const DETAIL: Record<Detail, { label: string; cells: number }> = {
   draft: { label: 'Draft', cells: 256 },
   normal: { label: 'Normal', cells: 400 },
   fine: { label: 'Fine', cells: 640 },
   extra: { label: 'Extra', cells: 1280 },
   max: { label: 'Max', cells: 2048 },
+  ultra: { label: 'Ultra', cells: 4096 },
 };
+/** The finest grid the processor is asked to carry: past this a run would take hours and more memory than the solver has */
+export const PROCESSOR_CELLS = 2048;
 
 export interface FlowDoc {
   name: string;
@@ -55,12 +58,23 @@ export interface FlowDoc {
 }
 
 export const FLOW_FLUIDS = [
-  { id: 'air15', name: 'Air, 15 °C at sea level', density: 1.225, viscosity: 1.789e-5 },
-  { id: 'air20', name: 'Air, 20 °C', density: 1.204, viscosity: 1.825e-5 },
-  { id: 'water20', name: 'Water, 20 °C', density: 998.2, viscosity: 1.002e-3 },
-  { id: 'sea', name: 'Seawater, 15 °C', density: 1026, viscosity: 1.22e-3 },
-  { id: 'oil', name: 'Light oil', density: 870, viscosity: 0.03 },
+  { id: 'air15', name: 'Air, 15 °C at sea level', density: 1.225, viscosity: 1.789e-5, sound: 340 },
+  { id: 'air20', name: 'Air, 20 °C', density: 1.204, viscosity: 1.825e-5, sound: 343 },
+  { id: 'water20', name: 'Water, 20 °C', density: 998.2, viscosity: 1.002e-3, sound: 1480 },
+  { id: 'sea', name: 'Seawater, 15 °C', density: 1026, viscosity: 1.22e-3, sound: 1500 },
+  { id: 'oil', name: 'Light oil', density: 870, viscosity: 0.03, sound: 1400 },
 ] as const;
+
+/**
+ * The stream's Mach number: its speed over the speed of sound in the fluid. For a fluid typed in
+ * by hand the speed of sound is taken as that of air or of water, whichever its density is nearer.
+ */
+export function machNumber(doc: FlowDoc): number {
+  const sound = FLOW_FLUIDS.find((x) => x.id === doc.fluidId)?.sound ?? (doc.density < 50 ? 340 : 1450);
+  return doc.speed / sound;
+}
+/** Above this the fluid is squeezed enough to matter, which neither the simulation nor the theory allows for */
+export const MACH_LIMIT = 0.3;
 
 export const defaultFlow = (): FlowDoc => ({
   name: 'Wing section in a wind tunnel',

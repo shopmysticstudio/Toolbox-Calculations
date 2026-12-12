@@ -124,6 +124,44 @@ function naca(code, n = 40) {
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
   expect('undo puts it back', num(await page.getByLabel('From the inlet', { exact: true }).inputValue()) === before && num(await page.getByLabel('Angle', { exact: true }).inputValue()) === 0);
 
+  // ---- sliders for the angle and the stream speed ----
+  await pick('NACA 0012');
+  const field = async (label) => num(await page.getByLabel(label, { exact: true }).inputValue());
+  await page.getByLabel('Angle slider').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  expect('the angle slider turns the shape', (await field('Angle')) === 2, `${await field('Angle')}°`);
+  const speed0 = await field('Stream speed');
+  await page.getByLabel('Stream speed slider').focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  expect('the speed slider changes the stream', (await field('Stream speed')) > speed0 * 1.2, `${speed0} to ${await field('Stream speed')} m/s`);
+  await setField('Stream speed', 150);
+  const fastNote = await page.locator('.msg', { hasText: 'Mach' }).first().innerText().catch(() => '');
+  expect('a stream fast enough to compress the fluid is flagged', /Mach 0\.4/.test(fastNote), fastNote.slice(0, 60));
+  await setField('Stream speed', speed0); await setField('Angle', 0);
+  expect('and not a slow one', (await page.locator('.msg', { hasText: 'Mach' }).count()) === 0);
+
+  // ---- angle sweep: two runs on the coarsest grid ----
+  await page.locator('.tree.model li.head').click();
+  await page.getByLabel('Detail', { exact: true }).selectOption('ultra');
+  await page.locator('.msg.bad', { hasText: 'needs a graphics card' }).waitFor({ timeout: 20000 }).catch(() => {});
+  expect('Ultra detail is refused without a graphics card', (await page.locator('.msg.bad', { hasText: 'needs a graphics card' }).count()) === 1, await status());
+  await page.getByLabel('Detail', { exact: true }).selectOption('draft');
+  await pick('NACA 0012');
+  await setField('Sweep in steps of', 0);
+  expect('a sweep with no step cannot be run', await page.getByRole('button', { name: /Run the sweep/ }).isDisabled());
+  await setField('Sweep from', 0); await setField('Sweep to', 6); await setField('Sweep in steps of', 6);
+  await page.getByRole('button', { name: 'Run the sweep, 2 runs' }).click();
+  await page.getByRole('button', { name: 'Stop the sweep' }).waitFor({ timeout: 5000 });
+  await page.getByRole('button', { name: /Run the sweep/ }).waitFor({ timeout: 300000 });
+  const swept = await kv('Most lift').catch(() => '');
+  expect('an angle sweep plots lift against angle', /at 6°/.test(swept) && (await page.locator('svg[aria-label="Simulated lift coefficient against angle"] .dot').count()) === 2, `most lift ${swept}`);
+  expect('and leaves the shape at its angle', (await field('Angle')) === 0);
+  const sweepCsv = await grab(() => page.getByRole('button', { name: 'Export (CSV)' }).click());
+  const sweepRows = fs.readFileSync(sweepCsv.path, 'utf8').trim().split(/\r?\n/);
+  expect('sweep export (CSV)', sweepRows.length === 3 && /Theory lift coefficient/.test(sweepRows[0]), `${sweepCsv.name}: ${sweepRows[1]}`);
+  await page.locator('.tree.model li.head').click();
+  await page.getByLabel('Detail', { exact: true }).selectOption('normal');
+
   // ---- draw an outline: corner by corner, then in one stroke ----
   await tool('Draw');
   for (const [x, y] of [[0.9, 0.45], [1.1, 0.5], [0.9, 0.55]]) await click(x, y);

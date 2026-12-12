@@ -17,6 +17,7 @@ import { finishSketch, reynolds, reynoldsText, removeShape, shapeRing, useFlow, 
 import { drawTunnel, SCREEN } from './render';
 import { bodyScale, simKey, type FlowStats } from './runner';
 import { extendRun, flowRunner, flowView, publishStats, useFlowSim } from './sim';
+import { stopSweep } from './sweep';
 import type { TheoryResult } from './theory';
 
 const TOOLS: { id: FlowToolId; icon: string; label: string; group: number; title: string }[] = [
@@ -35,12 +36,13 @@ function useSimulation(doc: FlowDoc) {
   useEffect(() => {
     // wait for a pause in the editing: a drag changes the document many times a second
     const timer = setTimeout(() => {
-      void flowRunner.restart(latest.current).then(() => { extendRun(); publishStats(); useFlowUi.getState().set({ running: true }); });
+      const doc = latest.current;
+      void flowRunner.restart(doc).then(() => { extendRun(); useFlowSim.setState({ runKey: simKey(doc) }); publishStats(); useFlowUi.getState().set({ running: true }); });
     }, first.current ? 0 : 260);
     first.current = false;
     return () => clearTimeout(timer);
   }, [key]);
-  useEffect(() => () => { flowRunner.dispose(); flowView.smoke = null; }, []);
+  useEffect(() => () => { stopSweep(); flowRunner.dispose(); flowView.smoke = null; }, []);
 }
 
 /** The view as it is on screen, without the panels: field, smoke and shapes on the dark background. */
@@ -187,7 +189,7 @@ export default function FlowTool() {
         <span className="right">
           <span className={stats.state === 'failed' ? 'badc' : stats.state === 'averaging' ? 'okc' : ''}>{state}</span>
           {stats.setup && stats.state !== 'failed' && <span title={`${stats.setup.nx} by ${stats.setup.ny} cells`}>{formatNumber(stats.time, 3)} s simulated{running && stats.rate > 0 ? `, ${Math.round(stats.rate)} steps a second` : ''}</span>}
-          {stats.engine && <button className="status-pick" onClick={() => { setGpu(!gpu); void flowRunner.restart(doc).then(() => { extendRun(); publishStats(); set({ running: true }); }); }}
+          {stats.engine && <button className="status-pick" onClick={() => { setGpu(!gpu); void flowRunner.restart(doc).then(() => { extendRun(); useFlowSim.setState({ runKey: simKey(doc) }); publishStats(); set({ running: true }); }); }}
             title={stats.engine === 'gpu' ? `The flow is being computed on the graphics card (${stats.engineLabel}). Click to use the processor instead.`
               : gpu ? 'The flow is being computed on the processor: no graphics card that can take it was found.' : 'The flow is being computed on the processor. Click to use the graphics card.'}>
             {stats.engine === 'gpu' ? `On the ${stats.engineLabel}` : 'On the processor'}
