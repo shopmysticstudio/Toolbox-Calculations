@@ -1,0 +1,15 @@
+{
+  "name": "toolbox-calculations",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Engineering calculation and simulation toolbox",
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
