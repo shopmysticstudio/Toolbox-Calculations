@@ -4,7 +4,8 @@
 export type Dimension =
   | 'length' | 'area' | 'secondMoment' | 'sectionModulus'
   | 'force' | 'moment' | 'lineLoad' | 'stress' | 'stiffness'
-  | 'angle' | 'speed' | 'power' | 'mass' | 'density' | 'time' | 'ratio';
+  | 'angle' | 'speed' | 'power' | 'mass' | 'density' | 'time' | 'ratio'
+  | 'flow' | 'velocity' | 'viscosity';
 
 interface UnitDef { dim: Dimension; factor: number; aliases?: string[] }
 
@@ -82,6 +83,19 @@ export const UNITS: Record<string, UnitDef> = {
   s: { dim: 'time', factor: 1 },
   min: { dim: 'time', factor: 60 },
   h: { dim: 'time', factor: 3600, aliases: ['hr', 'hours'] },
+
+  'm³/s': { dim: 'flow', factor: 1, aliases: ['m3/s', 'm^3/s'] },
+  'm³/h': { dim: 'flow', factor: 1 / 3600, aliases: ['m3/h', 'm^3/h', 'm³/hr', 'm3/hr'] },
+  'L/s': { dim: 'flow', factor: 1e-3, aliases: ['l/s'] },
+  'L/min': { dim: 'flow', factor: 1e-3 / 60, aliases: ['l/min', 'lpm'] },
+  gpm: { dim: 'flow', factor: 6.30901964e-5, aliases: ['gal/min', 'usgpm'] },
+  'ft³/s': { dim: 'flow', factor: FT ** 3, aliases: ['ft3/s', 'cfs'] },
+
+  'm/s': { dim: 'velocity', factor: 1 },
+  'ft/s': { dim: 'velocity', factor: FT, aliases: ['fps'] },
+
+  'Pa·s': { dim: 'viscosity', factor: 1, aliases: ['Pa.s', 'Pas', 'Pa*s'] },
+  'mPa·s': { dim: 'viscosity', factor: 1e-3, aliases: ['mPa.s', 'mPas', 'cP', 'cp'] },
 };
 // Stiffness shares symbols with line load, so it is looked up by dimension, not by symbol alone.
 const STIFFNESS: Record<string, number> = { 'N/m': 1, 'N/mm': 1e3, 'kN/mm': 1e6, 'kN/m': 1e3, 'lbf/in': LBF / IN };
@@ -163,11 +177,13 @@ export const UNIT_SYSTEMS: Record<UnitSystemId, Record<Dimension, string>> = {
     length: 'mm', area: 'mm²', secondMoment: 'mm⁴', sectionModulus: 'mm³',
     force: 'N', moment: 'N·m', lineLoad: 'N/mm', stress: 'MPa', stiffness: 'N/mm',
     angle: '°', speed: 'rpm', power: 'kW', mass: 'kg', density: 'kg/m³', time: 's', ratio: '',
+    flow: 'L/s', velocity: 'm/s', viscosity: 'mPa·s',
   },
   imperial: {
     length: 'in', area: 'in²', secondMoment: 'in⁴', sectionModulus: 'in³',
     force: 'lbf', moment: 'lbf·ft', lineLoad: 'lbf/in', stress: 'ksi', stiffness: 'lbf/in',
     angle: '°', speed: 'rpm', power: 'hp', mass: 'lb', density: 'lb/in³', time: 's', ratio: '',
+    flow: 'gpm', velocity: 'ft/s', viscosity: 'mPa·s',
   },
 };
 

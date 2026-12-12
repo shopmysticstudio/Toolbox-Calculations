@@ -18,8 +18,14 @@ It is a Windows desktop app (Tauri); during development it also runs in a browse
   at which their gears mesh. Checks tooth bending and pitting, bearing life, and shaft fatigue and
   deflection. The end view shows true involute teeth turning in mesh, and a 3D view shows the
   whole train turning; both record to video.
+- **Pipe networks**: tanks, pressure points, junctions, pipes, pumps and valves drawn as a side view
+  (height is elevation) or a plan. Solves the flow in every pipe and the pressure at every point,
+  with Darcy–Weisbach friction, fitting losses, pump curves, check valves and closed valves. Checks
+  velocity, lowest pressure, where each pump sits on its curve and its suction head. Pipes are
+  coloured by velocity or pressure and the flow is shown moving.
 - **Output**: every tool exports an A4 drawing sheet (SVG or PNG) and prints a report (save as PDF
-  from the print dialog). The gearbox adds a parts list (CSV) and animation (WebM).
+  from the print dialog). The gearbox adds a parts list (CSV) and animation (WebM); the pipe network
+  adds a results table (CSV).
 - Metric and inch units; number fields accept typed units such as `1.5 in` or `2 kN`.
 
 The ratings are simplified engineering checks for early sizing, not certified code calculations.
@@ -30,20 +36,35 @@ Bearing load ratings are typical catalogue values.
 ```
 packages/core   Calculation code with no UI: units, materials, sections, beam solver, rods,
                 gear geometry and rating, bearings, gearbox solver. Tested with vitest.
+crates/solvers  Numerical solvers in Rust, for the tools that simulate: a sparse linear solver and
+                the pipe network solver. Tested with cargo.
 app             The interface (React, TypeScript, Vite).
-app/src-tauri   Desktop shell.
+app/src-tauri   Desktop shell. Links the Rust solvers in and runs them natively.
 scripts         Playwright scripts that drive the running app end to end.
 mockups         The three style drafts the look was chosen from.
 ```
 
-Everything inside `packages/core` works in SI units; conversion happens at the input fields.
+Everything inside `packages/core` and `crates/solvers` works in SI units; conversion happens at the
+input fields.
+
+The simulation solvers are written in Rust and take and return JSON. The desktop app calls them
+natively through a Tauri command, off the window's thread. In a browser the same crate runs as
+WebAssembly (`app/public/solvers.wasm`, about 230 kB, fetched the first time a tool needs it). The
+bridge is `app/src/solver/index.ts`. The closed-form calculations (beams, rods, gears) stay in
+TypeScript: they take well under a millisecond and need no round trip.
 
 ## Running it
 
-Needs Node 22 and pnpm 10.
+Needs Node 22, pnpm 10 and Rust with the WebAssembly target (`rustup target add wasm32-unknown-unknown`).
 
 ```bash
 pnpm install
+```
+
+Build the solvers for the browser (again after changing anything in `crates/solvers`):
+
+```bash
+pnpm solvers
 ```
 
 ```bash
@@ -54,6 +75,10 @@ Then open http://localhost:5173.
 
 ```bash
 pnpm test
+```
+
+```bash
+pnpm test:solvers
 ```
 
 ```bash
@@ -82,13 +107,17 @@ node scripts/rod-e2e.cjs
 node scripts/gb-3d.cjs
 ```
 
+```bash
+node scripts/pipes-e2e.cjs
+```
+
 The scripts use the dev server by default. To test a production build instead, run
 `pnpm --filter @tbx/app preview --port 4173` and set `TBX_URL=http://localhost:4173/`.
 `node scripts/perf.cjs` reports load time and the work done per drag step on that build.
 
 ## Windows app
 
-Needs Rust as well. On Windows:
+On Windows:
 
 ```bash
 pnpm desktop:build
@@ -103,4 +132,4 @@ push to `main`; download them from the run's artifacts.
 
 ## Planned
 
-Pipe-network flow, cross-sections from imported CAD (STEP, STL, DXF), and 2D flow around shapes.
+Cross-sections from imported CAD (STEP, STL, DXF), and 2D flow around shapes.

@@ -9,7 +9,9 @@
     "dev": "pnpm --filter @tbx/app dev",
     "build": "pnpm --filter @tbx/app build",
     "desktop:dev": "pnpm --filter @tbx/app tauri dev",
-    "desktop:build": "pnpm --filter @tbx/app tauri build"
+    "desktop:build": "pnpm --filter @tbx/app tauri build",
+    "solvers": "cargo build --manifest-path crates/solvers/Cargo.toml --release --target wasm32-unknown-unknown && node scripts/copy-solvers.cjs",
+    "test:solvers": "cargo test --manifest-path crates/solvers/Cargo.toml"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

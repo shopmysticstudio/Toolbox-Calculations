@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
-import { EmptyShell } from './design/Shell';
+import { lazy, Suspense, useEffect } from 'react';
+import { EmptyShell, Shell } from './design/Shell';
+import { PanelHead } from './design/ui';
 import { drawingCss } from './drawing/theme';
 import { loadSheetFonts } from './export/sheet';
 import { activeItem, makeItem, makeProject, useWorkspace, type Project } from './state/workspace';
@@ -7,9 +8,12 @@ import { BeamTool } from './tools/beam/BeamTool';
 import { RodTool } from './tools/rod/RodTool';
 import { GearboxTool } from './tools/gearbox/GearboxTool';
 import { useGearboxUi } from './tools/gearbox/model';
+import { usePipesUi } from './tools/pipes/model';
 import { KINDS, kindDef } from './tools/registry';
 
 const DRAWING_STYLE = drawingCss('cad');
+// newer tools arrive on demand, so they add nothing to startup
+const PipesTool = lazy(() => import('./tools/pipes/PipesTool'));
 
 /** What a first-time user sees: one project holding the worked examples. */
 function seedProject(): Project {
@@ -31,6 +35,7 @@ function useToolBinding() {
     const store = kindDef(item.kind).store;
     store.getState().load(item.doc);
     if (item.kind === 'gearbox') useGearboxUi.setState({ selection: null, camera: null, tool: 'select' });
+    if (item.kind === 'pipes') usePipesUi.setState({ selection: null, camera: null, tool: 'select', pending: null });
     return store.subscribe((s, prev) => { if (s.doc !== prev.doc) useWorkspace.getState().syncActiveDoc(s.doc); });
     // rev changes when the project replaces the document from outside (rewind, switch, import)
   }, [activeId, rev, kind]);
@@ -53,7 +58,8 @@ export function App() {
   return (
     <>
       <style>{DRAWING_STYLE}</style>
-      {kind === 'beam' ? <BeamTool /> : kind === 'gearbox' ? <GearboxTool /> : kind === 'rod' ? <RodTool /> : <EmptyShell />}
+      {kind === 'beam' ? <BeamTool /> : kind === 'gearbox' ? <GearboxTool /> : kind === 'rod' ? <RodTool />
+        : kind === 'pipes' ? <Suspense fallback={<Shell fileMenu={[]} ribbon={<div className="grp" />} left={null} viewLabel="Network" viewport={<div className="canvas" />} right={<PanelHead title="Properties" />} status={<span>Opening…</span>} />}><PipesTool /></Suspense> : <EmptyShell />}
     </>
   );
 }

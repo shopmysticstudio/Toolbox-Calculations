@@ -48,6 +48,14 @@ const PATHS: Record<string, ReactNode> = {
   torque: <><path d="M4 10a6 6 0 1 1 6 6" /><path d="M10 13v6l-3-3" /></>,
   folder: <path d="M2 5h6l2 2h8v9H2z" />,
   folderOpen: <path d="M2 16V5h6l2 2h7v3M2 16l2.5-6H19l-2.5 6z" />,
+  pipes: <path d="M2 6h6v8h10M8 10h4" />,
+  pipe: <path d="M2 8h16M2 12h16M5 8v4M15 8v4" />,
+  junction: <><circle cx="10" cy="10" r="2.4" /><path d="M2 10h5.6M12.4 10H18M10 12.4V18" /></>,
+  tank: <><path d="M4 3v14h12V3" /><path d="M4 8h12" /><path d="M7 11h6M8 14h4" strokeWidth="1" /></>,
+  boundary: <><path d="M10 3l7 7-7 7-7-7z" /><path d="M10 7v6M7.5 10.5L10 13l2.5-2.5" strokeWidth="1.1" /></>,
+  pump: <><circle cx="10" cy="10" r="7" /><path d="M7 5.5L15 10l-8 4.5z" /></>,
+  valve: <><path d="M3 5l7 5-7 5zM17 5l-7 5 7 5z" /><path d="M10 10V4M7.5 4h5" /></>,
+  flip: <path d="M4 7h12l-3-3M16 13H4l3 3" />,
   fit: <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />,
 };
 

@@ -240,3 +240,22 @@ textarea.notes:focus { border-color: var(--amber); }
   .print-root .foot { margin-top: 12pt; color: #555; font-size: 9pt; }
 }
 
+
+/* ---- pipe network ---- */
+.legend { position: absolute; left: 10px; bottom: 10px; display: grid; grid-template-columns: auto auto; gap: 3px 10px; align-items: center; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; padding: 6px 9px 5px; font-size: 11.5px; color: var(--muted); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); pointer-events: none; }
+.legend span { grid-column: 1 / -1; color: var(--text); }
+.legend i { grid-column: 1 / -1; display: block; width: 168px; height: 7px; border-radius: 1px; }
+.legend b { font-weight: 400; font-size: 10.5px; } .legend b.end { text-align: right; }
+.legend em { grid-column: 1 / -1; font-style: normal; display: flex; align-items: center; gap: 6px; } .legend u { width: 14px; height: 4px; display: block; }
+.canvas-empty { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 340px; text-align: center; color: var(--muted); line-height: 1.5; pointer-events: none; }
+.canvas-empty b { color: var(--text); font-weight: 500; }
+.pump-chart { display: block; width: 100%; height: auto; padding: 6px 8px 0; }
+.pump-chart .axis { fill: none; stroke: #5a6673; stroke-width: 1; }
+.pump-chart .curve { fill: none; stroke: #6cc7e0; stroke-width: 1.7; }
+.pump-chart .design { fill: var(--panel); stroke: #6cc7e0; stroke-width: 1.5; }
+.pump-chart .duty { fill: var(--amber); stroke: var(--panel); stroke-width: 1.5; }
+.pump-chart .guide { fill: none; stroke: var(--amber); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
+.pump-chart text { fill: var(--muted); font-size: 9.5px; font-family: var(--num); }
+.pump-chart .name { font-family: var(--ui); } .pump-chart .val { fill: #ffe0ad; font-size: 10px; }
+.chk-pick { display: block; width: 100%; text-align: left; border-radius: 2px; } .chk-pick:not(:disabled):hover { background: #2f363f; } .chk-pick:disabled { cursor: default; }
+.props .seg { min-width: 0; } .props .seg button { flex: 1; padding: 3px 4px; font-size: 11.5px; white-space: nowrap; }

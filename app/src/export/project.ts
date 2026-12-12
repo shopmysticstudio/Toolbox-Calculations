@@ -24,7 +24,7 @@ export async function openProjectOrItemFile(): Promise<{ project?: Project; item
  * Zip of a whole project, one folder or one calculation: the folder structure with each
  * calculation's .tbx file, its notes as Markdown and its drawing sheet as SVG.
  */
-export async function exportZip(p: Project, scope: { folderId?: string; itemId?: string }, figure: (item: Item, system: UnitSystemId) => string | null, system: UnitSystemId) {
+export async function exportZip(p: Project, scope: { folderId?: string; itemId?: string }, figure: (item: Item, system: UnitSystemId) => string | Promise<string> | null, system: UnitSystemId) {
   const { strToU8, zipSync } = await import('fflate'); // only needed here, so not part of startup
   const files: Record<string, Uint8Array> = {};
   const folderPath = (id: string | null): string => {
@@ -50,7 +50,7 @@ export async function exportZip(p: Project, scope: { folderId?: string; itemId?:
     used.add(base);
     files[`${base}.tbx`] = strToU8(JSON.stringify(itemFile(item), null, 2));
     if (item.notes.trim()) files[`${base}.notes.md`] = strToU8(`# ${item.name}\n\n${item.notes.trim()}\n`);
-    try { const svg = figure(item, system); if (svg) files[`${base}.svg`] = strToU8(svg); } catch { /* a drawing that cannot be made is left out */ }
+    try { const svg = await figure(item, system); if (svg) files[`${base}.svg`] = strToU8(svg); } catch { /* a drawing that cannot be made is left out */ }
   }
   if (!Object.keys(files).length) files[`${rootName}/empty.txt`] = strToU8('Nothing to export here yet.\n');
   saveBlob(new Blob([zipSync(files) as BlobPart], { type: 'application/zip' }), `${rootName}.zip`);

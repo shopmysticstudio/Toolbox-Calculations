@@ -3202,6 +3202,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tbx-solvers"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tendril"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3379,6 +3387,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-fs",
+ "tbx-solvers",
 ]
 
 [[package]]

@@ -105,6 +105,40 @@ ${s} .r-buckle { fill: none; stroke: ${t.load}; stroke-width: 1.2; stroke-dashar
 ${s} .r-point { fill: ${t.load}; stroke: ${t.paper}; stroke-width: 1; } ${s} .r-limit { fill: ${t.paper}; stroke: ${t.shear}; stroke-width: 1.5; }
 ${s} .r-section { fill: ${draft ? 'url(#tbx-hatch)' : '#8fa3b6'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: ${draft ? 1.4 : 0.9}; stroke-linejoin: round; }
 ${s} .d-gridline { stroke: ${t.grid}; stroke-width: 1; }
+${s} .p-pipe-case { fill: none; stroke: ${draft ? 'none' : '#14181c'}; stroke-linecap: round; }
+${s} .p-pipe { fill: none; stroke: ${draft ? t.ink : '#8fa3b6'}; stroke-linecap: round; }
+${s} .p-link.closed .p-pipe { stroke: ${draft ? t.muted : '#59636e'}; stroke-dasharray: 6 5; stroke-linecap: butt; }
+${s} .p-link.closed .p-pipe-case { stroke: none; }
+${s} .p-arrow { fill: ${draft ? t.ink : '#eef2f5'}; stroke: ${draft ? t.paper : '#14181c'}; stroke-width: .8; stroke-linejoin: round; }
+${s} .p-flow { fill: none; stroke: #ffffff; stroke-opacity: .6; stroke-dasharray: 3 13; stroke-linecap: round; animation: tbx-flow 1s linear infinite; pointer-events: none; }
+${s} .p-node { fill: ${draft ? t.ink : '#dfe6ec'}; stroke: ${draft ? t.ink : '#14181c'}; stroke-width: 1; }
+${s} .p-node.dry { fill: ${t.muted}; }
+${s} .p-tank .wall { fill: none; stroke: ${draft ? t.ink : '#c7d1da'}; stroke-width: 1.6; stroke-linejoin: round; }
+${s} .p-tank .liquid { fill: ${draft ? '#d5e2ea' : '#2f6f96'}; fill-opacity: ${draft ? 1 : 0.7}; stroke: none; }
+${s} .p-tank .surface { fill: none; stroke: ${t.dim}; stroke-width: 1.2; }
+${s} .p-tank .mark { fill: ${t.dim}; stroke: none; }
+${s} .p-boundary { fill: ${draft ? t.paper : '#20262d'}; stroke: ${t.react}; stroke-width: 1.7; stroke-linejoin: round; }
+${s} .p-pump circle { fill: ${draft ? t.paper : '#2a3038'}; stroke: ${draft ? t.ink : '#dfe6ec'}; stroke-width: 1.5; }
+${s} .p-pump path { fill: ${draft ? t.ink : '#dfe6ec'}; stroke: none; }
+${s} .p-pump.closed circle { stroke: ${t.muted}; stroke-dasharray: 4 3; } ${s} .p-pump.closed path { fill: ${t.muted}; }
+${s} .p-valve path { fill: ${draft ? t.paper : '#2a3038'}; stroke: ${draft ? t.ink : '#dfe6ec'}; stroke-width: 1.4; stroke-linejoin: round; }
+${s} .p-valve .stem { fill: none; }
+${s} .p-valve.check .b, ${s} .p-valve.closed .a, ${s} .p-valve.closed .b { fill: ${draft ? t.ink : '#dfe6ec'}; }
+${s} .p-tag { fill: ${t.muted}; font-size: 10.5px; ${draft ? 'font-weight: 600;' : ''} }
+${s} .p-val { fill: ${t.text}; font-family: ${t.numFont}; font-size: 10.5px; ${draft ? 'font-weight: 600;' : ''} }
+${s} .p-demand path { fill: none; stroke: ${t.load}; stroke-width: 1.5; } ${s} .p-demand .head { fill: ${t.load}; stroke: none; }
+${s} .p-demand text { fill: ${t.loadText}; font-size: 10.5px; ${draft ? 'font-weight: 600;' : ''} }
+${s} .p-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+${s} .p-ghost { fill: none; stroke: ${t.sel}; stroke-width: 1.4; stroke-dasharray: 5 4; pointer-events: none; }
+${s} .p-ghost-node { fill: ${t.paper}; stroke: ${t.sel}; stroke-width: 1.4; pointer-events: none; }
+${s} .p-grid { stroke: ${draft ? t.grid : '#222930'}; stroke-width: 1; } ${s} .p-grid.major { stroke: ${draft ? t.grid : '#2b333c'}; }
+${s} .p-ruler { fill: ${t.muted}; font-family: ${t.numFont}; font-size: 9.5px; }
+${s} .p-th { fill: ${t.muted}; font-size: 9.5px; } ${s} .p-td { fill: ${t.text}; font-family: ${t.numFont}; font-size: 10.5px; } ${s} .p-tt { fill: ${t.text}; font-size: 11.5px; font-weight: 600; }
+${s} .p-rule { stroke: ${t.ink}; stroke-width: .6; }
+${s} .d-selected .p-pipe-case { stroke: ${t.sel}; }
+${s} .d-selected.p-node, ${s} .d-selected.p-boundary, ${s} .d-selected.p-pump circle, ${s} .d-selected.p-valve path, ${s} .d-selected.p-tank .wall { stroke: ${t.sel}; stroke-width: 2.2; }
+${s} .d-selected.p-lbl .p-tag { fill: ${t.sel}; }
+${draft ? '' : '@keyframes tbx-flow { to { stroke-dashoffset: -16; } }\n@media (prefers-reduced-motion: reduce) { .p-flow { animation: none !important; } }'}
 `;
 }
 

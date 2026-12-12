@@ -3,3 +3,5 @@ dist/
 mockups/out/
 shots/
 *.log
+target/
+app/public/solvers.wasm

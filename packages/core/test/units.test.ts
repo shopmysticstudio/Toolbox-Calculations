@@ -25,6 +25,14 @@ describe('units', () => {
     expect(() => parseQuantity('5 kN', 'length', 'mm')).toThrow(/force/);
     expect(() => parseQuantity('5 furlongs', 'length', 'mm')).toThrow(/Unknown unit/);
   });
+  it('converts flow, velocity and viscosity', () => {
+    expect(parseQuantity('3 L/s', 'flow', 'L/s').si).toBeCloseTo(0.003, 12);
+    expect(parseQuantity('18 m3/h', 'flow', 'L/s').si).toBeCloseTo(0.005, 12);
+    expect(parseQuantity('100 gpm', 'flow', 'L/s').si).toBeCloseTo(0.00630902, 8);
+    expect(parseQuantity('10 ft/s', 'velocity', 'm/s').si).toBeCloseTo(3.048, 12);
+    expect(parseQuantity('1 cP', 'viscosity', 'mPa·s').si).toBeCloseTo(0.001, 12);
+    expect(() => parseQuantity('3 m/s', 'flow', 'L/s')).toThrow(/velocity/);
+  });
   it('formats to significant figures', () => {
     expect(formatNumber(1234.5678)).toBe('1235');
     expect(formatNumber(0.012345)).toBe('0.01235');

@@ -7,6 +7,7 @@ import { gearboxFigure, gearboxUnits } from './gearbox/figure';
 import { rodFigure, rodUnits } from './rod/figure';
 import { blankRod, defaultRod, useRod, type RodDoc } from './rod/model';
 import { blankGearbox, defaultGearbox, useGearbox, type GearboxDoc } from './gearbox/model';
+import { blankPipes, defaultPipes, usePipes, type PipesDoc } from './pipes/model';
 
 export interface KindDef {
   label: string;
@@ -17,7 +18,7 @@ export interface KindDef {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   store: DocStore<any>;
   /** Drafting-sheet SVG for export */
-  figure?: (doc: unknown, system: UnitSystemId) => string;
+  figure?: (doc: unknown, system: UnitSystemId) => string | Promise<string>;
 }
 
 export const KINDS: Partial<Record<ItemKind, KindDef>> = {
@@ -42,6 +43,14 @@ export const KINDS: Partial<Record<ItemKind, KindDef>> = {
     store: useGearbox,
     figure: (doc, system) => gearboxFigure(doc as GearboxDoc, gearboxUnits(system)),
   },
+  pipes: {
+    label: 'Pipe network', icon: 'pipes',
+    blank: blankPipes,
+    example: defaultPipes,
+    store: usePipes,
+    // the tool's drawing code and the solver are fetched only when a pipe network is exported or opened
+    figure: async (doc, system) => (await import('./pipes/figure')).pipesFigureOf(doc as PipesDoc, system),
+  },
 };
 
 export const kindDef = (k: ItemKind): KindDef => {
@@ -50,4 +59,4 @@ export const kindDef = (k: ItemKind): KindDef => {
   return def;
 };
 
-export const itemFigure = (item: Item, system: UnitSystemId): string | null => KINDS[item.kind]?.figure?.(item.doc, system) ?? null;
+export const itemFigure = (item: Item, system: UnitSystemId): string | Promise<string> | null => KINDS[item.kind]?.figure?.(item.doc, system) ?? null;

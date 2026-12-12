@@ -21,6 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - run: pnpm test:solvers
       - run: pnpm typecheck
 
   windows:
@@ -37,10 +38,16 @@ jobs:
           node-version: 22
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/src-tauri
+          workspaces: |
+            app/src-tauri
+            crates/solvers
       - run: pnpm install --frozen-lockfile
+      # the app runs the solvers natively; the WebAssembly build ships as a fallback
+      - run: pnpm solvers
       - name: Build installer and exe
         run: pnpm --filter @tbx/app tauri build
       - uses: actions/upload-artifact@v4
