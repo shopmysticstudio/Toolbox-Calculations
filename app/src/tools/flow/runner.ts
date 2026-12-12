@@ -2,7 +2,7 @@
 // and keeps the force history that the results are read from.
 import { forceScale, rhythm, tunnelSetup, type TunnelSetup } from '@tbx/core';
 import { FlowEngine, type Fields, type FlowConfig } from './engine';
-import { GpuFlowEngine } from './gpu';
+import { GpuFlowEngine, MAX_BATCH } from './gpu';
 import { DETAIL, frontalHeight, isAirfoil, kinematicViscosity, refLength, reynolds, shapeRing, type FlowDoc, type Shape } from './model';
 import { useSettings } from '../../state/settings';
 
@@ -93,13 +93,16 @@ export class FlowRunner {
   private cpu: FlowEngine | null = null;
   /** Undefined until tried; null where there is no card to use */
   private gpu: GpuFlowEngine | null | undefined;
-  /** Times the card has let a run down: after two it is left alone */
+  /** Times the card has let a run down with no good run on it in between: after two it is left alone */
   private strikes = 0;
   private cardOff = false;
   /** Why the card was given up on, if it was */
   cardTrouble: string | null = null;
   private credit = 0; private lastTick = 0;
-  private batch = 1; private floor = Infinity;
+  /** For the graphics card: steps in the next lot, how long a lot should keep it busy (ms), and whether the flow is running */
+  private batch = 1; private budget = 12; private going = false;
+  /** The least time the card has taken over a lot of steps in this run, ms */
+  private floor = Infinity;
   private tally = { since: 0, steps: 0 };
 
   /**
@@ -111,7 +114,12 @@ export class FlowRunner {
   private async pick(): Promise<Engine> {
     if (this.card && !this.cardOff && this.strikes < 2 && useSettings.getState().gpu && this.gpu !== null) {
       this.gpu ??= await GpuFlowEngine.create(softwareCard()).catch(() => null);
-      if (this.gpu) { this.cpu?.stop(); return this.gpu; }
+      if (this.gpu) {
+        const gpu = this.gpu;
+        gpu.arrived = () => { if (this.engine === gpu && this.ready) this.feed(gpu, false); };
+        this.cpu?.stop();
+        return gpu;
+      }
     }
     this.gpu?.stop();
     return (this.cpu ??= await FlowEngine.create());
@@ -191,26 +199,61 @@ export class FlowRunner {
         }
       }
     } else {
-      const r = engine.poll();
-      if (r) {
-        done = r.done;
-        let at = engine.steps - r.done;
-        for (const s of r.samples) this.record((at += s.steps), s.forces, 2, 0);
-        // What a lot of steps costs is the time to get an answer back at all, plus so much a
-        // step: size the next lot to fill the budget, without more than doubling.
-        this.floor = Math.min(this.floor, r.ms);
-        const each = Math.max(1e-3, (r.ms - this.floor) / r.done);
-        this.batch = Math.max(1, Math.min(2 * r.done + 1, Math.round(budgetMs / each)));
-      }
+      this.going = go; this.budget = budgetMs;
+      done = this.feed(engine, true);
       if (engine.failed) { this.withoutCard(); return done; }
-      if (go && !engine.diverged) this.credit -= engine.launch(Math.min(allow, this.batch));
     }
-    if (engine.kind === 'cpu') this.credit -= done;
+    // flat out, nothing is owed: the pace starts from here when it is next held
+    if (allow === Infinity) this.credit = 0;
+    else if (engine.kind === 'cpu') this.credit -= done;
+    if (engine.kind === 'cpu') this.count(done, now);
+    if (engine.diverged) this.recover();
+    return done;
+  }
+
+  private count(done: number, now: number) {
     if (done > 0) {
       this.tally.steps += done;
       if (now - this.tally.since > 500) { this.rate = (1000 * this.tally.steps) / (now - this.tally.since); this.tally = { since: now, steps: 0 }; }
     } else if (now - this.tally.since > 2000) { this.tally = { since: now, steps: 0 }; }
-    if (engine.diverged) this.recover();
+  }
+
+  /**
+   * Take in what the graphics card has finished and hand it more. Runs every frame, and also
+   * the moment results come in: waiting for the next frame would leave the card standing idle,
+   * and on a fine grid it has no time to spare.
+   */
+  private feed(engine: GpuFlowEngine, frame: boolean): number {
+    const now = performance.now();
+    let done = 0;
+    for (let r; (r = engine.poll()); ) {
+      done += r.done;
+      let at = engine.steps - r.done;
+      for (const s of r.samples) this.record((at += s.steps), s.forces, 2, 0);
+      // What a lot costs is something for the lot itself (the picture, the smoke, fetching the
+      // answer) plus so much a step. Size the next so that its steps fill the budget, without
+      // more than doubling. Counting the cost of the lot against its steps would, on a slow card
+      // and a fine grid, pin the lots at one step each, which is the dearest way to run.
+      this.floor = Math.min(this.floor, r.ms);
+      const each = Math.max(1e-3, (r.ms - this.floor) / r.done);
+      this.batch = Math.max(1, Math.min(2 * r.done + 1, MAX_BATCH, Math.round(this.budget / each)));
+    }
+    this.count(done, now);
+    // a card that is carrying a run along has earned its place back: one lost to the machine sleeping, say
+    if (done && engine.steps >= 2000) this.strikes = 0;
+    // between frames only while frames are still coming: a window out of sight draws none, and its flow waits
+    if (!this.going || engine.diverged || (!frame && now - this.lastTick > 250)) return done;
+    const paced = Number.isFinite(this.pace);
+    while (!engine.busy) {
+      const want = paced ? Math.min(Math.floor(this.credit), this.batch) : this.batch;
+      // held to a pace, a frame sends what the pace has allowed since the last; in between go
+      // only whole lots, which is what keeps a card that cannot hold the pace at work
+      if (want < 1 || (!frame && want < this.batch)) break;
+      const sent = engine.launch(want);
+      if (!sent) break;
+      if (paced) this.credit -= sent;
+      frame = false;
+    }
     return done;
   }
 

@@ -4,13 +4,21 @@
 // no graphics card it runs on a software stand-in, which is slow but gives the same numbers.
 //   BENCH=1 also runs the steady cylinder benchmark (a few minutes on a software adapter).
 //   ONLY=tool skips the comparison of the engines and checks just the flow tool on the card.
+//   TBX_BROWSER=msedge (or chrome) uses that installed browser instead of Playwright's Chromium.
+//     Playwright's own headless Chromium only ever gets the software stand-in, even on a machine
+//     with a graphics card; an installed browser gets the real one.
+//   TBX_ARGS adds browser switches: on a laptop with two cards Chromium takes the integrated one
+//     unless given --force_high_performance_gpu.
 const { chromium } = require('playwright');
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ channel: process.env.TBX_BROWSER || undefined, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(process.env.TBX_ARGS ? process.env.TBX_ARGS.split(' ') : [])] });
   const page = await browser.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); });
+  // Chromium on Windows says on every run that it ignores which card a page asks for: not a fault
+  // (nor is an installed browser asking for a tab icon, which the app does not have)
+  const noise = (m) => m.text().includes('powerPreference option is currently ignored') || m.location().url.endsWith('/favicon.ico');
+  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !noise(m)) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(process.env.TBX_URL || 'http://localhost:5173/');
   let failed = 0;
@@ -108,7 +116,7 @@ const { chromium } = require('playwright');
     await ctx.addInitScript(() => { try { localStorage.setItem('tbx.gpu', 'software'); } catch { /* no storage */ } });
     const app = await ctx.newPage();
     const expected = [];
-    app.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (m.type() === 'warning') expected.push(m.text()); });
+    app.on('console', (m) => { if (m.type() === 'error' && !noise(m)) errors.push(m.text()); if (m.type() === 'warning') expected.push(m.text()); });
     app.on('pageerror', (e) => errors.push(String(e)));
     await app.goto(process.env.TBX_URL || 'http://localhost:5173/');
     await app.waitForSelector('.tree.project');
@@ -119,8 +127,10 @@ const { chromium } = require('playwright');
     const bar = (name) => app.locator('.canvas-bar').getByRole('button', { name, exact: true });
     const lit = () => app.evaluate(() => { const c = document.querySelector('canvas.flow-field'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0 && d[i - 1] + d[i - 2] + d[i - 3] > 60) n++; return n; });
     const settled = async () => { await app.locator('.status', { hasText: /averaged/ }).waitFor({ timeout: 400000 }); await app.waitForTimeout(8000); return sim('const b = flowRunner.stats().bodies[0]; return { cl: b.cl, cd: b.cd, engine: flowRunner.engine.kind, steps: flowRunner.engine.steps };'); };
+    // whatever the card is called: the software stand-in, or the make of a real one
+    const onCard = /On the (?!processor)/;
     await app.getByLabel('Detail', { exact: true }).selectOption('draft');
-    await app.locator('.status', { hasText: 'On the software graphics' }).waitFor({ timeout: 20000 });
+    await app.locator('.status', { hasText: onCard }).waitFor({ timeout: 20000 });
     expect('  the status bar says the card is doing the sums', true, await status());
     await app.waitForTimeout(6000);
     expect('  the field is drawn', (await lit()) > 200, `${await lit()} lit samples`);
@@ -154,8 +164,10 @@ const { chromium } = require('playwright');
     expect('  the processor gives the same lift, within 5 %', cpu.engine === 'cpu' && Math.abs(cpu.cl - card.cl) < 0.05 * Math.abs(cpu.cl), `Cl ${cpu.cl.toFixed(3)} against ${card.cl.toFixed(3)}`);
     expect('  and the same drag, within 10 %', Math.abs(cpu.cd - card.cd) < 0.1 * Math.abs(cpu.cd), `Cd ${cpu.cd.toFixed(3)} against ${card.cd.toFixed(3)}`);
     await app.locator('.status-pick').click();
-    await app.locator('.status', { hasText: 'On the software graphics' }).waitFor({ timeout: 20000 });
-    // if the card is lost part-way, the processor takes over and the next run tries the card again
+    await app.locator('.status', { hasText: onCard }).waitFor({ timeout: 20000 });
+    // if the card is lost part-way, the processor takes over and the next run tries the card again.
+    // Paced for watching: flat out, a real card finishes the run and pauses before it can be lost.
+    await bar('Fast').click();
     await app.waitForTimeout(1500);
     await sim('flowRunner.engine.gpu.device.destroy();');
     await app.locator('.status', { hasText: 'On the processor' }).waitFor({ timeout: 20000 });
@@ -163,8 +175,16 @@ const { chromium } = require('playwright');
     const carried = await sim('return { ready: flowRunner.ready, steps: flowRunner.engine.steps, error: flowRunner.error ?? null };');
     expect('  losing the card hands the run to the processor', carried.ready && carried.steps > 0 && !carried.error && expected.some((t) => t.includes('graphics card was dropped')), JSON.stringify(carried));
     await app.getByLabel('Detail', { exact: true }).selectOption('normal');
-    await app.locator('.status', { hasText: 'On the software graphics' }).waitFor({ timeout: 20000 });
+    await app.locator('.status', { hasText: onCard }).waitFor({ timeout: 20000 });
     expect('  the next run goes back to the card', true);
+    // a card lost again later (the machine sleeping, a driver restarting) is not written off for
+    // good, so long as it carried a run along in between
+    await app.waitForFunction(() => { const e = window.tbxFlow.flowRunner.engine; return e?.kind === 'gpu' && e.steps >= 2500; }, null, { timeout: 120000 });
+    await sim('flowRunner.engine.gpu.device.destroy();');
+    await app.locator('.status', { hasText: 'On the processor' }).waitFor({ timeout: 20000 });
+    await app.getByLabel('Detail', { exact: true }).selectOption('draft');
+    await app.locator('.status', { hasText: onCard }).waitFor({ timeout: 20000 });
+    expect('  and so does the run after a second loss', true);
     await ctx.close();
   }
 

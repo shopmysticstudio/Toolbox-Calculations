@@ -65,12 +65,18 @@ and the airfoil theory against thin-airfoil lift, flat-plate boundary layers and
 drag. See `crates/solvers/tests`. The graphics-card engine is checked against the processor one
 (`scripts/flow-gpu-check.cjs`): the same tunnels marched by both agree to a few parts in a million
 after 300 steps and give the same forces, and the steady benchmark comes out the same on both
-(drag coefficient 5.6965 and 5.6964).
+(drag coefficient 5.6965 and 5.6964). That holds on a software stand-in for a card, on an NVIDIA
+card and on Intel integrated graphics alike. Whole studies run to their averages on both engines
+agree too: for a cylinder, drag within 0.1 % and shedding frequency within 0.01 %; for the wing
+example, lift within 3 % and drag within 1 %.
 
 A finer grid is what a graphics card buys. The Reynolds number a grid resolves goes with the
 square of its fineness, so against "Fine" (640 cells along the tunnel) "Extra" (1280) resolves
 four times the Reynolds number and "Max" (2048) ten times. A run is held to a pace that is easy to
-watch, the stream crossing the tunnel in about five seconds, unless "Fast" is on.
+watch, the stream crossing the tunnel in about five seconds, unless "Fast" is on. With it on, a
+laptop's RTX 5070 Ti takes the wing example from rest to the end of its averaging in 2 seconds at
+"Fine", 30 seconds at "Extra" and two minutes at "Max"; the processor alone needs about four
+minutes, forty minutes and three hours (see "Graphics card" for the figures).
 
 ### What a CAD section can and cannot say
 
@@ -137,7 +143,8 @@ opened.
 
 ## Running it
 
-Needs Node 22, pnpm 10 and Rust with the WebAssembly target (`rustup target add wasm32-unknown-unknown`).
+Needs Node 22 or later, pnpm 10 and Rust with the WebAssembly target (`rustup target add wasm32-unknown-unknown`).
+On Windows, Rust also needs the Visual Studio C++ Build Tools ("Desktop development with C++").
 
 ```bash
 pnpm install
@@ -167,7 +174,9 @@ pnpm test:solvers
 pnpm typecheck
 ```
 
-End-to-end checks, with the dev server running:
+End-to-end checks, with the dev server running. They drive a browser through Playwright, which is
+not among the project's dependencies: install it where Node will find it (`npm install playwright`
+in a folder named in `NODE_PATH`, then `npx playwright install chromium`).
 
 ```bash
 node scripts/beam-e2e.cjs
@@ -210,16 +219,51 @@ The scripts use the dev server by default. To test a production build instead, r
 The 2D flow tool runs on the graphics card through WebGPU, and the 3D views draw through WebGL.
 On a laptop with two graphics cards the app asks for the fast one: the WebView is started with
 `--force_high_performance_gpu` (see `app/src-tauri/tauri.conf.json`), because Chromium on Windows
-ignores a page's own request for the high-performance card. The flow tool's status bar names the
-make of the card in use (for example "On the NVIDIA graphics card"). If it names the integrated
-one, set Windows' Settings > System > Display > Graphics to "High performance" for the app, or
-choose the card in the driver's control panel. Keeping the fast card awake costs battery; click
-the status bar entry to move the simulation back to the processor.
+ignores a page's own request for the high-performance card. This was checked on a laptop with an
+RTX 5070 Ti and Intel integrated graphics (Windows 11, WebView2 158): with the switch the app runs
+on the NVIDIA card, without it on the Intel one, and nothing else needed setting. The flow tool's
+status bar names the make of the card in use ("On the NVIDIA graphics card"); WebView2 tells a
+page the make and not the model. Should it name the integrated one on some other machine, the
+things to try are Windows' Settings > System > Display > Graphics set to "High performance" for
+the app, or the driver's control panel; neither was needed, so neither has been tried. Keeping
+the fast card at work costs battery (it draws about 130 W flat out); click the status bar entry
+to move the simulation back to the processor.
+
+Measured in the desktop app on that laptop, on the worked example "Wing section in a wind tunnel"
+with "Fast" on (cell updates are steps times the cells of the grid):
+
+| Detail | Grid        | Card, steps a second | Card, cell updates a second | Processor, steps a second | Processor, cell updates a second |
+| ------ | ----------- | -------------------: | --------------------------: | ------------------------: | -------------------------------: |
+| Draft  | 256 × 128   |              132 000 |                 4.3 billion |                     3 000 |                       98 million |
+| Normal | 400 × 200   |              110 000 |                 8.8 billion |                     1 370 |                      110 million |
+| Fine   | 640 × 320   |               57 700 |                11.8 billion |                       480 |                       98 million |
+| Extra  | 1280 × 640  |                6 830 |                 5.6 billion |                        86 |                       71 million |
+| Max    | 2048 × 1024 |                2 540 |                 5.3 billion |                        32 |                       67 million |
+
+With "Fast" off a run is held to the watching pace (853, 1 333, 2 133, 4 267 and 6 827 steps a
+second from Draft to Max). The card holds it up to Extra and at Max runs flat out; the processor
+holds it at Draft and Normal. The integrated Intel card manages 33 800, 5 000, 1 780, 390 and 110
+steps a second flat out: from Normal up about four times the processor, and a twentieth to a
+thirtieth of the RTX. At Max the simulation takes about 220 MB of the card's memory.
+
+Two things in how the card is fed matter for these figures (`FlowRunner.feed` in
+`app/src/tools/flow/runner.ts`). The card is handed two lots of steps at a time and the next is
+sent the moment results come in, not at the next frame; with one lot at a time it stood idle for
+more than half the time at Extra and Max. And a lot is sized so that its steps fill about a
+frame, leaving out what the lot costs whatever its size (the picture, the smoke, fetching the
+answer); counting that in pinned a slow card on a fine grid at one step a lot. The picture of the
+flow is coloured on the card and read back with each lot; that costs 3 % of the speed at Extra and
+8 % at Max, and the window keeps drawing every frame throughout, on either card.
 
 `node scripts/flow-gpu-check.cjs` marches the same tunnels on both engines and compares them, runs
 the flow tool on the card, and with `BENCH=1` repeats the cylinder benchmark there. It starts
-Chromium with WebGPU switched on; without a graphics card that is a software stand-in, which gives
-the same numbers slowly, so the script checks correctness and says nothing about speed.
+Chromium with WebGPU switched on. Playwright's own headless Chromium only ever gets a software
+stand-in, even on a machine with a graphics card: that gives the same numbers slowly, so run this
+way the script checks correctness and says nothing about speed. To run it on a real card, use an
+installed browser: `TBX_BROWSER=msedge TBX_ARGS=--force_high_performance_gpu` (or
+`--force_low_power_gpu` for the integrated card). It passes all three ways. Losing the card is
+tested by destroying the device part-way through a run; what a real loss does (the machine
+sleeping, the charger pulled, the window dragged to another display) has not been tried.
 
 ## Windows app
 

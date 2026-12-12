@@ -44,6 +44,11 @@ interface Gpu {
 const SLOT = 256;
 /** Most steps handed to the card in one go */
 export const MAX_BATCH = 512;
+/**
+ * Lots of steps the card may hold at once. With one, it stands idle from finishing a lot until
+ * the results have been fetched and the next sent, which on a fine grid is half its time.
+ */
+const IN_FLIGHT = 2;
 /** Steps between one reading of the forces and the next, so quick swings in lift are not averaged away */
 const CHUNK = 32;
 const CX = [0, 1, 0, -1, 0, 1, -1, -1, 1], CY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
@@ -492,7 +497,7 @@ export interface ForceSample { steps: number; forces: Float64Array }
 /** How a picture of the field is coloured: 0 speed, 1 pressure, 2 vorticity; the scale onto the colours; and the 256 colours */
 interface Look { mode: number; k: number; colours: Uint32Array }
 const sameLook = (a: Look | null, b: Look | null) => !!a && !!b && a.mode === b.mode && a.k === b.k && a.colours === b.colours;
-interface Batch { done: number; ms: number; bad: boolean; samples: ForceSample[]; pixels: Uint8ClampedArray<ArrayBuffer> | null; smoke: { target: SmokeTarget; after: SmokeState; data: Float32Array } | null }
+interface Batch { done: number; /** Time the card spent on this lot alone */ ms: number; bad: boolean; samples: ForceSample[]; pixels: Uint8ClampedArray<ArrayBuffer> | null; smoke: { target: SmokeTarget; after: SmokeState; data: Float32Array } | null }
 
 export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
   readonly kind = 'gpu' as const;
@@ -505,10 +510,16 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
   /** Four numbers per body, as the processor engine gives them: force in x and y over the last few steps, then averaged over the last lot sent */
   forces = new Float64Array(0);
 
+  /** Called when the results of a lot of steps come in, so the next can be sent without waiting for a frame */
+  arrived: (() => void) | null = null;
+
   private epoch = 0;
   private sent = 0;
-  private inflight = false;
-  private result: Batch | null = null;
+  /** Lots sent whose results are not in yet; results in, oldest first, and those that came in out of turn */
+  private flying = 0;
+  private results: Batch[] = [];
+  private early = new Map<number, Batch>();
+  private launched = 0; private landed = 0; private lastLanding = 0;
   private trouble: string | null = null;
   private cur = 0;
   private config: FlowConfig | null = null;
@@ -518,7 +529,8 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
   private field!: GPUBuffer; private kinds!: GPUBuffer; private push!: GPUBuffer; private alarm!: GPUBuffer; private stat!: GPUBuffer; private params!: GPUBuffer; private view!: GPUBuffer;
   private stepPipe!: GPUComputePipeline;
   private stepGroups: GPUBindGroup[] = []; private momentGroups: GPUBindGroup[] = []; private probeGroup!: GPUBindGroup;
-  private staging: GPUBuffer | null = null;
+  /** Buffers the results are read back through: those not in use, and all of them */
+  private spare: GPUBuffer[] = []; private staging = new Set<GPUBuffer>();
   /** Wall links by where their push is kept, with the body and direction of each */
   private linkAt = new Uint32Array(0); private linkBody = new Uint8Array(0); private linkDir = new Uint8Array(0);
   private records = 0;
@@ -544,7 +556,8 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
   get label() { return this.gpu.label; }
   /** Why the card can no longer be used, if it cannot */
   get failed(): string | null { return this.gpu.broken ?? this.trouble; }
-  get busy() { return this.inflight; }
+  /** Holding as many lots of steps as it may: `launch` would send nothing */
+  get busy() { return this.flying >= IN_FLIGHT; }
 
   private buffer(size: number, usage: number, fill?: (bytes: ArrayBuffer) => void): GPUBuffer {
     const b = this.gpu.device.createBuffer({ size: Math.max(16, Math.ceil(size / 4) * 4), usage, mappedAtCreation: !!fill });
@@ -625,7 +638,7 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
   launch(steps: number): number {
     const config = this.config;
     steps = Math.min(MAX_BATCH, Math.floor(steps));
-    if (!config || this.inflight || this.failed || this.diverged || !(steps >= 1)) return 0;
+    if (!config || this.busy || this.failed || this.diverged || !(steps >= 1)) return 0;
     const { device } = this.gpu, { nx, ny } = this.grid, n = nx * ny, fx = this.fixed;
     const data = new ArrayBuffer(steps * SLOT), u = new Uint32Array(data), f = new Float32Array(data);
     for (let s = 0; s < steps; s++) {
@@ -644,11 +657,10 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
     const look = this.want, shot = look ? 4 * n : 0;
     const pushBytes = this.records * 32, head = 16 + markers * 8 + shot, runs = Math.ceil(steps / CHUNK);
     const room = head + Math.ceil(MAX_BATCH / CHUNK) * pushBytes;
-    if (!this.staging || this.staging.size !== room) {
-      this.staging?.destroy();
-      this.staging = device.createBuffer({ size: room, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    }
-    const staging = this.staging, wx = Math.ceil(nx / 8), wy = Math.ceil(ny / 8);
+    let staging = this.spare.pop();
+    if (staging && staging.size !== room) { this.staging.delete(staging); staging.destroy(); staging = undefined; }
+    if (!staging) this.staging.add((staging = device.createBuffer({ size: room, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })));
+    const back = staging, wx = Math.ceil(nx / 8), wy = Math.ceil(ny / 8);
     const enc = device.createCommandEncoder();
     let after: SmokeState | null = null;
     for (let r = 0, s = 0; r < runs; r++) {
@@ -679,19 +691,19 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
         if (look) this.paint(pass, look);
       }
       pass.end();
-      enc.copyBufferToBuffer(this.push, 0, staging, head + r * pushBytes, pushBytes);
+      enc.copyBufferToBuffer(this.push, 0, back, head + r * pushBytes, pushBytes);
     }
-    enc.copyBufferToBuffer(this.alarm, 0, staging, 0, 16);
-    if (smoke) enc.copyBufferToBuffer(smoke.markers, 0, staging, 16, markers * 8);
-    if (look) enc.copyBufferToBuffer(this.pixels, 0, staging, 16 + markers * 8, shot);
+    enc.copyBufferToBuffer(this.alarm, 0, back, 0, 16);
+    if (smoke) enc.copyBufferToBuffer(smoke.markers, 0, back, 16, markers * 8);
+    if (look) enc.copyBufferToBuffer(this.pixels, 0, back, 16 + markers * 8, shot);
     device.queue.submit([enc.finish()]);
 
-    const epoch = this.epoch, t0 = performance.now(), used = head + runs * pushBytes;
+    const epoch = this.epoch, t0 = performance.now(), used = head + runs * pushBytes, turn = this.launched++;
     this.sent += steps;
-    this.inflight = true;
-    staging.mapAsync(GPUMapMode.READ, 0, used).then(() => {
-      if (epoch !== this.epoch) { if (this.staging === staging) staging.unmap(); return; }
-      const bytes = staging.getMappedRange(0, used), bodies = this.grid.bodyCells.length, samples: ForceSample[] = [];
+    this.flying++;
+    back.mapAsync(GPUMapMode.READ, 0, used).then(() => {
+      if (epoch !== this.epoch) return; // a run since dropped, and its buffers with it
+      const bytes = back.getMappedRange(0, used), bodies = this.grid.bodyCells.length, samples: ForceSample[] = [];
       for (let r = 0; r < runs; r++) {
         const pushed = new Float32Array(bytes, head + r * pushBytes, this.records * 8), count = Math.min(CHUNK, steps - r * CHUNK), forces = new Float64Array(2 * bodies);
         for (let l = 0; l < this.linkAt.length; l++) {
@@ -703,18 +715,27 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
       }
       const bad = new Uint32Array(bytes, 0, 1)[0] !== 0;
       const pixels = look ? new Uint8ClampedArray(bytes.slice(16 + markers * 8, head)) : null;
-      this.result = { done: steps, ms: performance.now() - t0, bad, samples, pixels, smoke: smoke && after && this.smoke === smoke ? { target: smoke.target, after, data: new Float32Array(bytes.slice(16, 16 + markers * 8)) } : null };
-      staging.unmap();
-      this.inflight = false;
-    }, (e: Error) => { if (epoch === this.epoch) { this.inflight = false; this.trouble ??= this.gpu.broken ?? `The graphics card gave nothing back: ${e.message}`; } });
+      // the card works through the lots in turn: this one had it to itself from when the one before came in
+      const now = performance.now(), ms = now - Math.max(t0, this.lastLanding);
+      losses = 0; // the card is answering: an earlier loss is not held against it
+      this.lastLanding = now;
+      this.early.set(turn, { done: steps, ms, bad, samples, pixels, smoke: smoke && after && this.smoke === smoke ? { target: smoke.target, after, data: new Float32Array(bytes.slice(16, 16 + markers * 8)) } : null });
+      back.unmap();
+      this.spare.push(back);
+      this.flying--;
+      for (let r: Batch | undefined; (r = this.early.get(this.landed)); this.landed++) { this.early.delete(this.landed); this.results.push(r); }
+      this.arrived?.();
+    }, (e: Error) => { if (epoch === this.epoch) { this.flying--; this.trouble ??= this.gpu.broken ?? `The graphics card gave nothing back: ${e.message}`; } });
     return steps;
   }
 
-  /** The results of the last lot of steps, once they are in: how many steps, how long they took, and the forces along the way. */
+  /**
+   * The results of the oldest lot of steps not yet taken in, once they are there: how many steps,
+   * how long the card spent on them, and the forces along the way. Ask again for any lots after it.
+   */
   poll(): { done: number; ms: number; samples: ForceSample[] } | null {
-    const r = this.result;
+    const r = this.results.shift();
     if (!r) return null;
-    this.result = null;
     this.steps += r.done;
     if (r.bad) this.diverged = true;
     const last = r.samples[r.samples.length - 1].forces;
@@ -797,7 +818,7 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
     if (!this.shown) this.shown = document.createElement('canvas');
     if (this.shown.width !== nx || this.shown.height !== ny) { this.shown.width = nx; this.shown.height = ny; }
     this.want = { mode, k, colours };
-    if (!sameLook(this.want, this.made) && !this.inflight && !this.painting && this.config && !this.failed) this.repaint(this.want);
+    if (!sameLook(this.want, this.made) && !this.flying && !this.painting && this.config && !this.failed) this.repaint(this.want);
     return this.shown;
   }
 
@@ -822,12 +843,13 @@ export class GpuFlowEngine implements Pick<Fields, 'grid' | 'solid'> {
     this.epoch++;
     for (const b of this.buffers) b.destroy();
     this.buffers = [];
-    this.staging?.destroy(); this.staging = null;
+    for (const b of this.staging) b.destroy();
+    this.staging.clear(); this.spare = [];
     if (this.smoke) { this.smoke.markers.destroy(); this.smoke.settings.destroy(); this.smoke = null; }
     this.palettes = new WeakMap();
     this.made = null; this.painting = false;
     if (this.shown) this.shown.width = this.shown.width; // wipe the last run's picture
-    this.inflight = false; this.result = null; this.trouble = null;
+    this.flying = 0; this.results = []; this.early.clear(); this.launched = 0; this.landed = 0; this.lastLanding = 0; this.trouble = null;
     this.steps = 0; this.sent = 0; this.cur = 0; this.diverged = false; this.config = null;
   }
 

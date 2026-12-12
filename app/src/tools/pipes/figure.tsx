@@ -35,7 +35,7 @@ function Table({ x, y, title, head, cols, rows, more }: { x: number; y: number; 
   return (
     <g transform={`translate(${x} ${y})`}>
       <text className="p-tt" x={0} y={0}>{title}</text>
-      {head.map((h, i) => <text key={h} className="p-th" x={cols[i].at} y={16} textAnchor={cols[i].end ? 'end' : 'start'}>{h}</text>)}
+      {head.map((h, i) => <text key={i} className="p-th" x={cols[i].at} y={16} textAnchor={cols[i].end ? 'end' : 'start'}>{h}</text>)}
       <line className="p-rule" x1={0} y1={21} x2={TABLE_W} y2={21} />
       {rows.map((r, j) => r.map((c, i) => <text key={`${j}-${i}`} className="p-td" x={cols[i].at} y={34 + j * ROW} textAnchor={cols[i].end ? 'end' : 'start'}>{c}</text>))}
       {more > 0 && <text className="p-th" x={0} y={34 + rows.length * ROW}>and {more} more, listed in the results file</text>}
