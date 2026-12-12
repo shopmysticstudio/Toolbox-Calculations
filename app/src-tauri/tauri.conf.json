@@ -37,9 +37,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
-    },
     "shortDescription": "Engineering calculations set up graphically",
     "windows": {
       "nsis": {

@@ -1,7 +1,7 @@
 # Toolbox Calculations
 
 An app for engineers to set a problem up as a drawing, calculate it, and take the figures away.
-It runs as a Windows desktop app (Tauri) and in a browser; an Android build is planned from the same code.
+It is a Windows desktop app (Tauri); during development it also runs in a browser.
 
 ## What it does today
 
@@ -99,5 +99,4 @@ push to `main`; download them from the run's artifacts.
 
 ## Planned
 
-Pipe-network flow, cross-sections from imported CAD (STEP, STL, DXF), 2D flow around shapes, and
-the Android build.
+Pipe-network flow, cross-sections from imported CAD (STEP, STL, DXF), and 2D flow around shapes.
