@@ -125,8 +125,10 @@ const fs = require('fs');
 
   // 9. survives a reload
   await page.waitForTimeout(600);
+  log('before reload', `${await parts()} | ${await status()}`);
   await page.reload(); await page.waitForSelector('.canvas svg.drawing');
   log('after reload', `${await parts()} | ${await status()}`);
+  if (!(await status()).includes('All checks pass')) log('  PROBLEM', await page.locator('.canvas-msg').first().innerText().catch(() => 'no message'));
   console.log(errors.length ? 'CONSOLE ERRORS:\n' + errors.join('\n') : 'no console errors');
   await browser.close();
 })().catch((e) => { console.error(String(e).slice(0, 1500)); process.exit(1); });

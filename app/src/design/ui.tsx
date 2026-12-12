@@ -38,7 +38,7 @@ export function NumField({ value, dim, unit, onChange, sig = 5, min, above, labe
     <span className={`field${bad ? ' bad' : ''}`} title={bad ? 'Enter a valid number' : undefined}>
       <input
         aria-label={label} inputMode="decimal" value={draft ?? shown} aria-invalid={bad}
-        onFocus={(e) => { if (draft === null) setDraft(shown); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+        onFocus={(e) => { if (draft === null) setDraft(shown); const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={apply}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); setBad(false); const el = e.currentTarget; requestAnimationFrame(() => el.blur()); } }}

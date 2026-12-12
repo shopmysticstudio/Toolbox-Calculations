@@ -16,7 +16,8 @@ It runs as a Windows desktop app (Tauri) and in a browser; an Android build is p
 - **Gearboxes**: stepped shafts, spur and helical gears with ISO 54 modules, and ball, roller,
   tapered and thrust bearings, placed to scale on a section view. Shafts snap to the centre distance
   at which their gears mesh. Checks tooth bending and pitting, bearing life, and shaft fatigue and
-  deflection. The end view shows true involute teeth turning in mesh and records to video.
+  deflection. The end view shows true involute teeth turning in mesh, and a 3D view shows the
+  whole train turning; both record to video.
 - **Output**: every tool exports an A4 drawing sheet (SVG or PNG) and prints a report (save as PDF
   from the print dialog). The gearbox adds a parts list (CSV) and animation (WebM).
 - Metric and inch units; number fields accept typed units such as `1.5 in` or `2 kN`.
@@ -77,6 +78,10 @@ node scripts/gearbox-e2e.cjs
 node scripts/rod-e2e.cjs
 ```
 
+```bash
+node scripts/gb-3d.cjs
+```
+
 ## Windows app
 
 Needs Rust as well. On Windows:
@@ -94,5 +99,5 @@ push to `main`; download them from the run's artifacts.
 
 ## Planned
 
-Pipe-network flow, cross-sections from imported CAD (STEP, STL, DXF), 2D flow around shapes, a 3D
-view of the gearbox, and the Android build.
+Pipe-network flow, cross-sections from imported CAD (STEP, STL, DXF), 2D flow around shapes, and
+the Android build.

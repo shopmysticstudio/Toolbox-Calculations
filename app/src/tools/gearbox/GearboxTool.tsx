@@ -10,7 +10,7 @@ import { SHEET } from '../../export/sheet';
 import { printReport, type ReportTable } from '../../export/report';
 import { endScene, recordEndView } from './endview';
 import { gearboxEndFigure, gearboxFigure, gearboxUnits, partsList } from './figure';
-import { GearboxCanvas } from './GearboxCanvas';
+import { canvas3d, GearboxCanvas } from './GearboxCanvas';
 import type { GbUnits } from './GearboxDrawing';
 import { GearboxChecksPanel, GearboxInspector, GearboxTree } from './GearboxPanels';
 import { analyse, removePart, useGearbox, useGearboxUi, type GearboxAnalysis, type GearboxDoc, type GearboxToolId } from './model';
@@ -45,13 +45,24 @@ export function GearboxTool() {
       else if (typing) return;
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { commit((d) => removePart(d, selection)); select(null); }
       else if (e.key === 'Escape') { if (tool !== 'select') setTool('select'); else select(null); }
-      else if (e.key === ' ' && view === 'end') { e.preventDefault(); set({ playing: !useGearboxUi.getState().playing }); }
+      else if (e.key === ' ' && view !== 'section') { e.preventDefault(); set({ playing: !useGearboxUi.getState().playing }); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selection, tool, view, undo, redo, commit, select, setTool, set]);
 
   const name = safeName(doc.name);
+  const snapshot3d = () => canvas3d.current?.toBlob((b) => b && saveBlob(b, `${name}-3d.png`), 'image/png');
+  const record3d = () => new Promise<Blob>((resolve, reject) => {
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t));
+    if (!canvas3d.current || !type) return reject(new Error('This device cannot record video.'));
+    const rec = new MediaRecorder(canvas3d.current.captureStream(30), { mimeType: type, videoBitsPerSecond: 8e6 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
+    rec.start();
+    setTimeout(() => rec.stop(), 6000);
+  });
   const figure = () => (view === 'end' ? gearboxEndFigure(doc, units, analysis) : gearboxFigure(doc, units, analysis));
   const exportSvg = () => saveText(figure(), `${name}${view === 'end' ? '-end-view' : ''}.svg`, 'image/svg+xml');
   const exportPng = async () => saveBlob(await svgToPng(figure(), SHEET.W, SHEET.H, 2), `${name}${view === 'end' ? '-end-view' : ''}.png`);
@@ -60,7 +71,11 @@ export function GearboxTool() {
     if (recording) return;
     setRecording(true);
     notify('Recording 6 seconds of the animation…');
-    try { saveBlob(await recordEndView(endScene(doc, analysis), { seconds: 6, rate: playRate, theme }), `${name}-animation.webm`); notify('Animation saved'); }
+    try {
+      if (view === '3d') set({ playing: true });
+      saveBlob(view === '3d' ? await record3d() : await recordEndView(endScene(doc, analysis), { seconds: 6, rate: playRate, theme }), `${name}-animation.webm`);
+      notify('Animation saved');
+    }
     catch (e) { notify((e as Error).message); }
     setRecording(false);
   };
@@ -68,8 +83,8 @@ export function GearboxTool() {
   const fileMenu: MenuItem[] = [
     { label: 'Export drawing sheet (SVG)', run: exportSvg, separatorBefore: true },
     { label: 'Export drawing sheet (PNG)', run: exportPng },
-    { label: 'Export animation (WebM)', run: () => void exportVideo('cad') },
-    { label: 'Export animation, drawing style (WebM)', run: () => void exportVideo('drafting') },
+    { label: view === '3d' ? 'Export 3D animation (WebM)' : 'Export animation (WebM)', run: () => void exportVideo('cad') },
+    ...(view === '3d' ? [{ label: 'Export 3D image (PNG)', run: snapshot3d }] : [{ label: 'Export animation, drawing style (WebM)', run: () => void exportVideo('drafting') }]),
     { label: 'Export parts list (CSV)', run: exportParts },
     { label: 'Print report or save as PDF…', run: report },
   ];
@@ -93,7 +108,7 @@ export function GearboxTool() {
       </>}
       left={<><PanelHead title="Model" note={`${doc.shafts.length + doc.gears.length + doc.bearings.length} parts`} /><GearboxTree doc={doc} analysis={analysis} unit={units.length} /></>}
       viewLabel="Layout"
-      hint={tool === 'select' ? (view === 'section' ? 'Drag parts along their shaft. Drag a shaft until it snaps into mesh. Hold Alt to move freely.' : 'Space starts and stops the animation.') : TOOLS.find((t) => t.id === tool)?.title}
+      hint={tool === 'select' ? (view === 'section' ? 'Drag parts along their shaft. Drag a shaft until it snaps into mesh. Hold Alt to move freely.' : view === '3d' ? 'Drag to turn, scroll to zoom, right-drag to pan. Space starts and stops the animation.' : 'Space starts and stops the animation.') : TOOLS.find((t) => t.id === tool)?.title}
       viewport={<GearboxCanvas analysis={analysis} units={units} snap={snap} />}
       right={<><GearboxInspector doc={doc} analysis={analysis} units={units} />{!selection && <GearboxChecksPanel doc={doc} analysis={analysis} units={units} />}</>}
       status={<>

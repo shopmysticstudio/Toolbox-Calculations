@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type PointerEvent as RPointerEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, type PointerEvent as RPointerEvent } from 'react';
 import { shaftLength } from '@tbx/core';
 import { Icon } from '../../design/icons';
 import { Segmented } from '../../design/ui';
@@ -10,7 +10,11 @@ import { addPart, bearingOf, findPart, meshPositions, moveShaft, useGearbox, use
 
 interface Drag { kind: 'part' | 'pan'; id?: string; px: number; py: number; orig: GearboxDoc; cam: { x: number; y: number; k: number }; moved: boolean }
 
-const VIEWS: { value: GearboxView; label: string }[] = [{ value: 'section', label: 'Section' }, { value: 'end', label: 'End view' }];
+const Gearbox3D = lazy(() => import('./Gearbox3D'));
+/** The 3D view's canvas, for image and video export. */
+export const canvas3d: { current: HTMLCanvasElement | null } = { current: null };
+
+const VIEWS: { value: GearboxView; label: string }[] = [{ value: 'section', label: 'Section' }, { value: 'end', label: 'End view' }, { value: '3d', label: '3D' }];
 
 export function GearboxCanvas({ analysis, units, snap }: { analysis: GearboxAnalysis; units: GbUnits; snap: number }) {
   const doc = useGearbox((s) => s.doc);
@@ -137,6 +141,7 @@ export function GearboxCanvas({ analysis, units, snap }: { analysis: GearboxAnal
           <EndView scene={scene} lay={endLay} selection={selection} interactive playing={playing} rate={playRate} />
         </svg>
       )}
+      {view === '3d' && <Suspense fallback={<div className="canvas-msg">Loading the 3D view…</div>}><Gearbox3D doc={doc} scene={scene} canvasRef={canvas3d} /></Suspense>}
       <div className="canvas-bar left"><Segmented value={view} options={VIEWS} onChange={(v) => set({ view: v })} /></div>
       {view === 'section' && (
         <div className="canvas-bar right">
@@ -146,7 +151,7 @@ export function GearboxCanvas({ analysis, units, snap }: { analysis: GearboxAnal
           <button onClick={() => set({ camera: null })} title="Show the whole layout"><Icon name="fit" />Fit</button>
         </div>
       )}
-      {view === 'end' && (
+      {view !== 'section' && (
         <div className="canvas-bar right">
           <button onClick={() => set({ playing: !playing })}><Icon name={playing ? 'pause' : 'play'} />{playing ? 'Pause' : 'Play'}</button>
           <label>Speed<input type="range" min={0.05} max={1.5} step={0.05} value={playRate} aria-label="Animation speed" onChange={(e) => set({ playRate: Number(e.target.value) })} /></label>

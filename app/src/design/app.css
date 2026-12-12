@@ -132,6 +132,7 @@ input, select { font: inherit; color: inherit; }
 .status .okc { color: var(--ok); } .status .badc { color: var(--bad); }
 
 /* ---- canvas overlays ---- */
+.view3d { position: absolute; inset: 0; } .view3d canvas { display: block; touch-action: none; }
 .canvas-bar { position: absolute; top: 10px; display: flex; align-items: center; gap: 2px; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; padding: 2px; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
 .canvas-bar.left { left: 10px; } .canvas-bar.right { right: 10px; }
 .canvas-bar .seg { border: 0; } .canvas-bar .seg button { white-space: nowrap; padding: 4px 12px; font-size: 12px; border-radius: 2px; } .canvas-bar .seg button + button { border-left: 0; }
