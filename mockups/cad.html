@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft 2 — Dark CAD workstation</title>
+<link rel="stylesheet" href="node_modules/@fontsource/ibm-plex-sans/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/ibm-plex-sans/500.css">
+<link rel="stylesheet" href="node_modules/@fontsource/ibm-plex-sans/600.css">
+<link rel="stylesheet" href="node_modules/@fontsource/ibm-plex-mono/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/ibm-plex-mono/500.css">
+<style>
+  :root {
+    --view: #1b2026;      /* viewport */
+    --grid: #252c34;
+    --panel: #2a3038;
+    --raised: #343c46;
+    --edge: #171b20;
+    --text: #d6dce2;
+    --muted: #8894a0;
+    --amber: #f0a63a;     /* selection */
+    --cyan: #6cc7e0;      /* dimensions */
+    --steel: #8fa3b6;
+    --steel-dk: #5d7186;
+    --shaft: #b3bec8;
+    --brass: #c29a5b;
+    --ok: #5cc48a; --warn: #f0c04a; --bad: #f0705f;
+    --ui: "IBM Plex Sans", sans-serif;
+    --num: "IBM Plex Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--edge); color: var(--text); font: 400 12.5px/1.35 var(--ui); }
+  body[data-screen="gearbox"] .phone, body[data-screen="beam"] .desk { display: none; }
+  .ico { width: 18px; height: 18px; flex: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .num { font-family: var(--num); }
+
+  /* drawing: shaded parts on dark */
+  .draw { width: 100%; height: 100%; display: block; }
+  .draw * { vector-effect: non-scaling-stroke; }
+  .draw text { font-family: var(--ui); fill: var(--text); stroke: none; }
+  .hatch-line { stroke: none; }
+  .shaft { fill: url(#gShaft); stroke: #dfe6ec; stroke-width: 1; stroke-linejoin: round; }
+  .shaft-step { stroke: #6b7885; stroke-width: 1; }
+  .cl { stroke: #5a6673; stroke-width: .8; stroke-dasharray: 12 3 2 3; }
+  .gear-body { fill: var(--steel-dk); stroke: #c7d3de; stroke-width: 1; }
+  .gear-teeth { fill: var(--steel); stroke: #c7d3de; stroke-width: 1; }
+  .pitch { fill: none; stroke: #cfe0ee; stroke-opacity: .55; stroke-width: .7; stroke-dasharray: 7 2.5 1.5 2.5; }
+  .brg { fill: #6f5a37; stroke: #e2c38e; stroke-width: 1; }
+  .brg-ring { stroke: #e2c38e; stroke-opacity: .6; stroke-width: .7; }
+  .brg-ball { fill: var(--brass); stroke: #f1dcb5; stroke-width: .8; }
+  .housing { fill: #333c46; stroke: #4c5866; stroke-width: 1; }
+  .gear-face { fill: var(--steel-dk); stroke: #c7d3de; stroke-width: 1; stroke-linejoin: round; }
+  .gear.end.front .gear-face { fill: var(--steel); }
+  .bore { fill: var(--shaft); stroke: #dfe6ec; stroke-width: 1; }
+  .dim line, .dim path { stroke: var(--cyan); stroke-width: .8; fill: var(--cyan); }
+  .dim text { fill: var(--cyan); font-size: 6.6px; font-family: var(--num); }
+  .callout path { stroke: var(--muted); stroke-width: .7; fill: none; }
+  .callout circle { fill: var(--muted); }
+  .callout text { font-size: 6.2px; fill: #b7c1cb; }
+  .view-title { font-size: 6.4px; fill: var(--muted) !important; }
+  .sel .gear-body { fill: #a8742a; stroke: var(--amber); stroke-width: 1.8; }
+  .sel .gear-teeth, .sel .gear-face { fill: #d8943a; stroke: #ffd699; stroke-width: 1.8; }
+  .sel .bore { stroke: #ffd699; }
+  .callout.sel text { fill: var(--amber); font-weight: 600; }
+  .callout.sel path { stroke: var(--amber); } .callout.sel circle { fill: var(--amber); }
+  .flag circle { fill: #3a2f12; stroke: var(--warn); stroke-width: 1.5; }
+  .flag text { fill: var(--warn); font-size: 8px; font-weight: 600; }
+
+  /* ---------- desktop ---------- */
+  .desk { height: 100vh; display: grid; grid-template-rows: 30px 62px 1fr 24px; grid-template-columns: 232px 1fr 292px; gap: 1px; background: var(--edge); }
+  .title { grid-column: 1 / -1; background: #22272e; display: flex; align-items: center; gap: 18px; padding: 0 12px; color: var(--muted); }
+  .title b { color: var(--text); font-weight: 600; }
+  .title .doc { margin: 0 auto; color: var(--text); }
+  .ribbon { grid-column: 1 / -1; background: var(--panel); display: flex; align-items: stretch; padding: 0 6px; }
+  .tabs { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 14px 0 6px; border-right: 1px solid var(--edge); font-size: 12px; color: var(--muted); }
+  .tabs .on { color: var(--amber); font-weight: 600; }
+  .grp { display: flex; align-items: center; gap: 2px; padding: 0 10px; border-right: 1px solid var(--edge); position: relative; }
+  .grp button { width: 54px; height: 50px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; color: #b9c2cb; border-radius: 3px; }
+  .grp button .ico { width: 20px; height: 20px; }
+  .grp button[aria-pressed="true"] { background: var(--raised); color: #fff; box-shadow: inset 0 -2px 0 var(--amber); }
+  .grp.run { margin-left: auto; border-right: 0; gap: 8px; }
+  .grp.run .go { width: auto; height: 34px; padding: 0 16px; display: flex; gap: 7px; align-items: center; background: var(--amber); color: #1d1608; font-weight: 600; font-size: 12.5px; border-radius: 3px; }
+
+  .tree, .insp { background: var(--panel); overflow: hidden; }
+  .phead { padding: 7px 10px; font-weight: 600; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--edge); background: #262b32; display: flex; justify-content: space-between; }
+  .tree ul { list-style: none; margin: 0; padding: 6px 0; }
+  .tree li { display: flex; align-items: center; gap: 7px; padding: 3px 10px; white-space: nowrap; }
+  .tree li .ico { width: 15px; height: 15px; color: var(--muted); }
+  .tree li.l1 { padding-left: 22px; } .tree li.l2 { padding-left: 40px; }
+  .tree li.grp-row { color: #fff; font-weight: 500; }
+  .tree li.on { background: #4a3a1c; color: #ffe0ad; box-shadow: inset 2px 0 0 var(--amber); }
+  .tree li.on .ico { color: var(--amber); }
+  .tree li em { margin-left: auto; font-style: normal; color: var(--muted); font-family: var(--num); font-size: 11px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-left: auto; flex: none; }
+  .dot.warn { background: var(--warn); }
+
+  .viewport { position: relative; background: var(--view); min-width: 0; min-height: 0; display: grid; grid-template-rows: 28px 1fr 46px;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+  .vtabs { display: flex; align-items: center; gap: 2px; padding: 0 8px; background: rgba(27,32,38,.85); border-bottom: 1px solid var(--edge); }
+  .vtabs button { padding: 4px 11px; color: var(--muted); border-radius: 3px 3px 0 0; }
+  .vtabs button[aria-pressed="true"] { color: #fff; background: var(--raised); }
+  .vtabs .hint { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+  .canvas { min-height: 0; padding: 4px 8px; }
+  .timeline { background: rgba(42,48,56,.96); border-top: 1px solid var(--edge); display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+  .timeline .play { width: 28px; height: 28px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; }
+  .track { flex: 1; height: 4px; background: #181c21; border-radius: 2px; position: relative; }
+  .track i { position: absolute; inset: 0 62% 0 0; background: var(--amber); border-radius: 2px; }
+  .track b { position: absolute; left: 38%; top: -5px; width: 3px; height: 14px; background: #fff; }
+  .timeline .num { color: var(--muted); font-size: 11.5px; }
+  .timeline .num b { color: var(--text); font-weight: 500; }
+
+  .props { padding: 8px 10px 10px; display: grid; grid-template-columns: 1fr 108px; gap: 4px 8px; align-items: center; border-bottom: 1px solid var(--edge); }
+  .props label { color: #b3bdc7; }
+  .props .in { background: #1e2329; border: 1px solid #3d4651; border-radius: 2px; padding: 3px 6px; font-family: var(--num); font-size: 12px; display: flex; justify-content: space-between; }
+  .props .in i { font-style: normal; color: var(--muted); }
+  .props .in.ro { background: none; border-color: transparent; color: var(--muted); }
+  .props .in.focus { border-color: var(--amber); }
+  .checks { padding: 6px 10px 10px; }
+  .chk { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid #323943; }
+  .chk span:nth-child(2) { font-family: var(--num); font-size: 12px; }
+  .bar { grid-column: 1 / -1; height: 3px; background: #1a1e23; border-radius: 2px; position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ok); border-radius: 2px; }
+  .bar u { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #8894a0; left: 40%; }
+  .chk.warn span:nth-child(2) { color: var(--warn); } .chk.warn .bar i { background: var(--warn); }
+  .msg { margin-top: 8px; padding: 7px 9px; background: #3a3219; border-left: 2px solid var(--warn); color: #ecdcae; font-size: 12px; }
+
+  .status { grid-column: 1 / -1; background: #22272e; display: flex; align-items: center; gap: 22px; padding: 0 12px; color: var(--muted); font-size: 11.5px; }
+  .status .num { color: var(--text); } .status .right { margin-left: auto; display: flex; gap: 18px; }
+  .status .okc { color: var(--ok); }
+
+  /* ---------- phone ---------- */
+  .phone { min-height: 100vh; background: var(--edge); display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+  .pbar { background: var(--panel); display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .pbar b { font-weight: 600; font-size: 14.5px; color: #fff; } .pbar span.s { color: var(--muted); font-size: 12px; display: block; }
+  .pbar .go { margin-left: auto; background: var(--amber); color: #1d1608; font-weight: 600; padding: 6px 12px; border-radius: 3px; }
+  .ptools { background: var(--panel); display: flex; padding: 4px 6px; gap: 2px; }
+  .ptools button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 0 5px; font-size: 10.5px; color: #b9c2cb; border-radius: 3px; }
+  .ptools button.on { background: var(--raised); color: #fff; box-shadow: inset 0 -2px 0 var(--amber); }
+  .pview { background: var(--view); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px; }
+  .pview h3 { margin: 0; padding: 6px 10px 0; font: 500 11px var(--ui); color: var(--muted); }
+  .pview .row + .row { border-top: 1px solid #2c343d; }
+  .beam-body { fill: url(#gShaft); stroke: #dfe6ec; stroke-width: 1; }
+  .support { fill: #3d4853; stroke: #9fb0c0; stroke-width: 1.2; stroke-linejoin: round; }
+  .ground { stroke: #9fb0c0; stroke-width: 1.2; }
+  .load-pt, .load-udl { stroke: var(--bad); stroke-width: 1.5; fill: none; }
+  .load-udl { stroke-width: 1; } .load-head { fill: var(--bad); }
+  .load-lbl { font-size: 10.5px; font-family: var(--num) !important; fill: #ffb0a5 !important; }
+  .dim.small text { font-size: 9.5px; }
+  .chart.shear .chart-area { fill: rgba(108,199,224,.18); stroke: var(--cyan); stroke-width: 1.4; }
+  .chart.moment .chart-area { fill: rgba(240,166,58,.18); stroke: var(--amber); stroke-width: 1.4; }
+  .chart-axis { stroke: #5a6673; stroke-width: 1; }
+  .chart-peak { font-size: 10.5px; font-family: var(--num) !important; }
+  .shear .chart-peak { fill: var(--cyan) !important; } .moment .chart-peak { fill: var(--amber) !important; }
+  .pres { background: var(--panel); flex: 1; }
+  .pres .checks { padding: 4px 12px 12px; }
+  .chk.bad span:nth-child(2) { color: var(--bad); } .chk.bad .bar i { background: var(--bad); }
+  .pstat { background: #22272e; color: var(--muted); font-size: 11px; padding: 6px 12px 10px; display: flex; gap: 16px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="gShaft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d8a97"/><stop offset=".35" stop-color="#d3dbe2"/><stop offset=".6" stop-color="#b3bec8"/><stop offset="1" stop-color="#6c7986"/></linearGradient>
+</defs></svg>
+
+<main class="desk">
+  <div class="title"><b>Toolbox Calculations</b><span>File</span><span>Edit</span><span>View</span><span>Insert</span><span>Analysis</span><span>Library</span><span class="doc">Conveyor drive GB-02.tbx</span><span>mm, N, kW</span></div>
+
+  <div class="ribbon">
+    <div class="tabs"><span class="on">Layout</span><span>Analysis</span><span>Output</span></div>
+    <div class="grp"><button aria-pressed="true" data-ico="select">Select</button><button data-ico="dim">Dimension</button><button data-ico="undo">Undo</button></div>
+    <div class="grp"><button data-ico="shaft">Shaft</button><button data-ico="gear">Spur gear</button><button data-ico="helical">Helical</button></div>
+    <div class="grp"><button data-ico="ball">Ball brg</button><button data-ico="roller">Roller brg</button><button data-ico="thrust">Thrust brg</button></div>
+    <div class="grp"><button data-ico="load">Torque</button><button data-ico="moment">Speed</button></div>
+    <div class="grp"><button data-ico="cube">3D view</button><button data-ico="export">Figure</button></div>
+    <div class="grp run"><button class="go" data-ico="check">Run checks</button></div>
+  </div>
+
+  <aside class="tree">
+    <div class="phead"><span>Model</span><span>11 parts</span></div>
+    <ul>
+      <li class="grp-row" data-ico="cube">Gearbox GB-02</li>
+      <li class="l1 grp-row" data-ico="shaft">Input shaft <em>1450 rpm</em></li>
+      <li class="l2" data-ico="gear">Pinion z18, m2 <span class="dot"></span></li>
+      <li class="l2" data-ico="ball">6204 × 2 <span class="dot"></span></li>
+      <li class="l1 grp-row" data-ico="shaft">Intermediate shaft <em>483 rpm</em></li>
+      <li class="l2" data-ico="gear">Gear z54, m2 <span class="dot"></span></li>
+      <li class="l2 on" data-ico="gear">Pinion z20, m2.5 <span class="dot warn"></span></li>
+      <li class="l2" data-ico="ball">6205 × 2 <span class="dot"></span></li>
+      <li class="l1 grp-row" data-ico="shaft">Output shaft <em>151 rpm</em></li>
+      <li class="l2" data-ico="gear">Gear z64, m2.5 <span class="dot warn"></span></li>
+      <li class="l2" data-ico="ball">6208 × 2 <span class="dot"></span></li>
+      <li class="l1" data-ico="section">Housing</li>
+      <li class="grp-row" data-ico="load">Load case 1 <em>1.5 kW</em></li>
+    </ul>
+  </aside>
+
+  <section class="viewport">
+    <div class="vtabs"><button aria-pressed="true">Section + end</button><button>3D</button><button>Shaft diagrams</button><span class="hint">Snap 1 mm · scale 1 : 2</span></div>
+    <div class="canvas" data-draw="gearbox"></div>
+    <div class="timeline">
+      <button class="play" data-ico="play" aria-label="Play"></button>
+      <span class="num"><b>0.38 s</b> / 1.00 s</span>
+      <div class="track"><i></i><b></b></div>
+      <span class="num">input <b>1450 rpm</b></span><span class="num">playback <b>0.05×</b></span>
+    </div>
+  </section>
+
+  <aside class="insp">
+    <div class="phead"><span>Pinion z20, m2.5</span><span>Spur gear</span></div>
+    <div class="props">
+      <label>Module</label><span class="in focus">2.5 <i>mm</i></span>
+      <label>Teeth</label><span class="in">20</span>
+      <label>Face width</label><span class="in">40.0 <i>mm</i></span>
+      <label>Pressure angle</label><span class="in">20.0 <i>°</i></span>
+      <label>Profile shift</label><span class="in">+0.200</span>
+      <label>Material</label><span class="in" style="font-family:var(--ui)">18CrNiMo7-6</span>
+      <label>Pitch diameter</label><span class="in ro">50.00 <i>mm</i></span>
+      <label>Centre distance</label><span class="in ro">105.00 <i>mm</i></span>
+      <label>Contact ratio</label><span class="in ro">1.62</span>
+    </div>
+    <div class="phead"><span>Checks</span><span>7 pass, 1 low</span></div>
+    <div class="checks">
+      <div class="chk"><span>Stage 1 tooth bending</span><span>SF 2.10</span><div class="bar"><i style="width:84%"></i><u></u></div></div>
+      <div class="chk"><span>Stage 1 pitting</span><span>SH 1.31</span><div class="bar"><i style="width:52%"></i><u></u></div></div>
+      <div class="chk"><span>Stage 2 tooth bending</span><span>SF 1.82</span><div class="bar"><i style="width:73%"></i><u></u></div></div>
+      <div class="chk warn"><span>Stage 2 pitting</span><span>SH 1.05</span><div class="bar"><i style="width:35%"></i><u></u></div></div>
+      <div class="chk"><span>Bearing 6204 life</span><span>31 000 h</span><div class="bar"><i style="width:62%"></i><u></u></div></div>
+      <div class="chk"><span>Bearing 6208 life</span><span>58 000 h</span><div class="bar"><i style="width:90%"></i><u></u></div></div>
+      <div class="chk"><span>Output shaft fatigue</span><span>SF 2.40</span><div class="bar"><i style="width:80%"></i><u></u></div></div>
+      <div class="chk"><span>Shaft slope at 6205</span><span>0.4 mrad</span><div class="bar"><i style="width:70%"></i><u></u></div></div>
+      <div class="msg">Stage 2 pitting is below the 1.2 target. Widen the face to 46 mm or go up to module 3.</div>
+    </div>
+  </aside>
+
+  <div class="status"><span>x <span class="num">105.0</span></span><span>y <span class="num">47.0</span></span><span>Ratio <span class="num">9.60 : 1</span></span><span>Output <span class="num">91 N·m at 151 rpm</span></span>
+    <span class="right"><span>Efficiency <span class="num">96 %</span></span><span class="okc">Solved in 12 ms</span></span></div>
+</main>
+
+<main class="phone">
+  <header class="pbar"><span data-ico="menu"></span><div><b>Handrail beam</b><span class="s">50 × 50 × 3 SHS, S235</span></div><button class="go">Solve</button></header>
+  <nav class="ptools"><button class="on" data-ico="select">Select</button><button data-ico="pin">Support</button><button data-ico="load">Load</button><button data-ico="udl">Spread</button><button data-ico="moment">Moment</button><button data-ico="section">Section</button></nav>
+  <div class="pview">
+    <div class="row"><h3>Setup, 2400 mm</h3><div data-draw="beam"></div></div>
+    <div class="row"><h3>Shear</h3><div data-draw="shear"></div></div>
+    <div class="row"><h3>Bending moment</h3><div data-draw="moment"></div></div>
+  </div>
+  <div class="pres">
+    <div class="phead"><span>Checks</span><span>2 pass, 1 fail</span></div>
+    <div class="checks">
+      <div class="chk"><span>Bending stress, 190 MPa</span><span>SF 1.24</span><div class="bar"><i style="width:50%"></i><u></u></div></div>
+      <div class="chk bad"><span>Deflection, limit 8.0 mm</span><span>11.8 mm</span><div class="bar"><i style="width:100%"></i><u style="left:68%"></u></div></div>
+      <div class="chk"><span>Shear stress, 7.9 MPa</span><span>SF 17</span><div class="bar"><i style="width:96%"></i><u></u></div></div>
+    </div>
+  </div>
+  <div class="pstat"><span>R₁ 1.98 kN</span><span>R₂ 2.82 kN</span><span>mm, N</span></div>
+</main>
+
+<script src="shared/draw.js"></script>
+</body>
+</html>
