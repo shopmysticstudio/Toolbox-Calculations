@@ -1,7 +1,9 @@
-// Saving and opening files. In the browser this downloads / uses a file picker; the desktop
-// shell can replace these with native dialogs without touching callers.
+// Saving and opening files. In a browser a save is a download; in the desktop app it opens the
+// system's save dialog.
 
-export function saveBlob(blob: Blob, filename: string) {
+const inDesktopApp = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -10,6 +12,18 @@ export function saveBlob(blob: Blob, filename: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function saveWithDialog(blob: Blob, filename: string) {
+  const [{ save }, { writeFile }] = await Promise.all([import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs')]);
+  const ext = filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1) : '';
+  const path = await save({ defaultPath: filename, filters: ext ? [{ name: `${ext.toUpperCase()} file`, extensions: [ext] }] : undefined });
+  if (path) await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+}
+
+export function saveBlob(blob: Blob, filename: string) {
+  if (inDesktopApp()) { saveWithDialog(blob, filename).catch(() => download(blob, filename)); return; }
+  download(blob, filename);
 }
 
 export const saveText = (text: string, filename: string, type = 'application/json') => saveBlob(new Blob([text], { type }), filename);

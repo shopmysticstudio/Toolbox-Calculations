@@ -5,7 +5,11 @@
   "description": "Engineering calculation and simulation toolbox",
   "scripts": {
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "dev": "pnpm --filter @tbx/app dev",
+    "build": "pnpm --filter @tbx/app build",
+    "desktop:dev": "pnpm --filter @tbx/app tauri dev",
+    "desktop:build": "pnpm --filter @tbx/app tauri build"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

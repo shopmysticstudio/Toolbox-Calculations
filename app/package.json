@@ -8,12 +8,16 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "echo \"no app unit tests yet\""
+    "test": "echo \"no app unit tests yet\"",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.1.0",
     "@fontsource/ibm-plex-mono": "^5.1.0",
     "@fontsource/ibm-plex-sans": "^5.1.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
     "@tbx/core": "workspace:*",
     "fflate": "^0.8.4",
     "react": "^19.0.0",
@@ -21,6 +25,7 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",

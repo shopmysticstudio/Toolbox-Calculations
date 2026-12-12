@@ -1,0 +1,98 @@
+# Toolbox Calculations
+
+An app for engineers to set a problem up as a drawing, calculate it, and take the figures away.
+It runs as a Windows desktop app (Tauri) and in a browser; an Android build is planned from the same code.
+
+## What it does today
+
+- **Projects**: calculations live in a project with folders. Each calculation has notes and a
+  version history; rewinding to a version first saves where you are. A project exports as one
+  `.tbxproj` file or as a zip holding the calculation file, notes and drawing sheet of every item.
+- **Beams**: supports (pin, roller, fixed, spring), point loads, distributed loads and moments on a
+  beam of any standard section. Reactions, shear, moment and deflection diagrams, stress and
+  deflection checks.
+- **Rods, columns and shafts**: tension and compression, Euler and Johnson buckling with end
+  fixings, torsion, combined stress and a Goodman fatigue check.
+- **Gearboxes**: stepped shafts, spur and helical gears with ISO 54 modules, and ball, roller,
+  tapered and thrust bearings, placed to scale on a section view. Shafts snap to the centre distance
+  at which their gears mesh. Checks tooth bending and pitting, bearing life, and shaft fatigue and
+  deflection. The end view shows true involute teeth turning in mesh and records to video.
+- **Output**: every tool exports an A4 drawing sheet (SVG or PNG) and prints a report (save as PDF
+  from the print dialog). The gearbox adds a parts list (CSV) and animation (WebM).
+- Metric and inch units; number fields accept typed units such as `1.5 in` or `2 kN`.
+
+The ratings are simplified engineering checks for early sizing, not certified code calculations.
+Bearing load ratings are typical catalogue values.
+
+## Layout
+
+```
+packages/core   Calculation code with no UI: units, materials, sections, beam solver, rods,
+                gear geometry and rating, bearings, gearbox solver. Tested with vitest.
+app             The interface (React, TypeScript, Vite).
+app/src-tauri   Desktop shell.
+scripts         Playwright scripts that drive the running app end to end.
+mockups         The three style drafts the look was chosen from.
+```
+
+Everything inside `packages/core` works in SI units; conversion happens at the input fields.
+
+## Running it
+
+Needs Node 22 and pnpm 10.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev
+```
+
+Then open http://localhost:5173.
+
+```bash
+pnpm test
+```
+
+```bash
+pnpm typecheck
+```
+
+End-to-end checks, with the dev server running:
+
+```bash
+node scripts/beam-e2e.cjs
+```
+
+```bash
+node scripts/project-e2e.cjs
+```
+
+```bash
+node scripts/gearbox-e2e.cjs
+```
+
+```bash
+node scripts/rod-e2e.cjs
+```
+
+## Windows app
+
+Needs Rust as well. On Windows:
+
+```bash
+pnpm desktop:build
+```
+
+The installer is written to `app/src-tauri/target/release/bundle/nsis/` and the plain exe to
+`app/src-tauri/target/release/toolbox-calculations.exe`. The exe uses the WebView2 runtime that
+ships with Windows 10 and 11.
+
+The GitHub workflow in `.github/workflows/build.yml` runs the tests and builds both files on every
+push to `main`; download them from the run's artifacts.
+
+## Planned
+
+Pipe-network flow, cross-sections from imported CAD (STEP, STL, DXF), 2D flow around shapes, a 3D
+view of the gearbox, and the Android build.
