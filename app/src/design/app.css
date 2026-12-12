@@ -259,3 +259,12 @@ textarea.notes:focus { border-color: var(--amber); }
 .pump-chart .name { font-family: var(--ui); } .pump-chart .val { fill: #ffe0ad; font-size: 10px; }
 .chk-pick { display: block; width: 100%; text-align: left; border-radius: 2px; } .chk-pick:not(:disabled):hover { background: #2f363f; } .chk-pick:disabled { cursor: default; }
 .props .seg { min-width: 0; } .props .seg button { flex: 1; padding: 3px 4px; font-size: 11.5px; white-space: nowrap; }
+.canvas.flow .flow-field { position: absolute; inset: 0; display: block; }
+.canvas.flow > svg { position: relative; }
+.canvas-msg.info { background: var(--panel); border-left-color: var(--amber); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); top: 52px; }
+.canvas-bar > button[aria-pressed="true"] { background: #4a3a1c; color: #ffe0ad; }
+.pump-chart .curve.b { stroke: var(--amber); } .pump-chart .tag { font-family: var(--ui); } .pump-chart .tag.a { fill: #6cc7e0; } .pump-chart .tag.b { fill: var(--amber); }
+.pump-chart .guide.zero { stroke: #5a6673; stroke-dasharray: 2 3; opacity: 1; }
+.flow-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 5px 6px; align-items: center; }
+.flow-row .who { display: flex; gap: 6px; align-items: center; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .flow-row .who .ico { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.flow-row .v { font-family: var(--num); font-size: 11.5px; text-align: right; white-space: nowrap; } .flow-row .sub { color: var(--muted); font-size: 11px; }

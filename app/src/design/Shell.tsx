@@ -129,7 +129,7 @@ function ProjectTree() {
   const kinds = Object.keys(KINDS) as ItemKind[];
 
   const addMenu = (folderId: string | null): MenuItem[] => [
-    ...kinds.map((k) => ({ label: `New ${kindDef(k).label.toLowerCase()}`, run: () => ws.addItem(newItemOf(k, folderId)) })),
+    ...kinds.map((k) => ({ label: `New ${kindDef(k).label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`, run: () => ws.addItem(newItemOf(k, folderId)) })),
     { label: 'New folder', separatorBefore: true, run: () => { const id = ws.addFolder(folderId); setRenaming(id); } },
   ];
   const moveTargets = (item: Item): MenuItem[] => [

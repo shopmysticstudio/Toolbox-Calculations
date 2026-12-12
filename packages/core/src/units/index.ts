@@ -93,6 +93,9 @@ export const UNITS: Record<string, UnitDef> = {
 
   'm/s': { dim: 'velocity', factor: 1 },
   'ft/s': { dim: 'velocity', factor: FT, aliases: ['fps'] },
+  'km/h': { dim: 'velocity', factor: 1 / 3.6, aliases: ['kph', 'kmh'] },
+  mph: { dim: 'velocity', factor: 0.44704, aliases: ['mi/h'] },
+  kn: { dim: 'velocity', factor: 1852 / 3600, aliases: ['kt', 'knot', 'knots'] },
 
   'Pa·s': { dim: 'viscosity', factor: 1, aliases: ['Pa.s', 'Pas', 'Pa*s'] },
   'mPa·s': { dim: 'viscosity', factor: 1e-3, aliases: ['mPa.s', 'mPas', 'cP', 'cp'] },

@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import { newId } from './docStore';
 
-export type ItemKind = 'beam' | 'rod' | 'gearbox' | 'pipes';
+export type ItemKind = 'beam' | 'rod' | 'gearbox' | 'pipes' | 'flow';
 
 export interface Version { id: string; time: number; label: string; auto: boolean; doc: unknown; notes: string }
 export interface Item { id: string; kind: ItemKind; name: string; folderId: string | null; doc: unknown; notes: string; versions: Version[]; modified: number }

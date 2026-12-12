@@ -2,41 +2,53 @@
 // through a Tauri command; in a browser the same code runs as WebAssembly.
 
 export type SolverEngine = 'native' | 'wasm';
-interface Reply<T> { ok: boolean; result?: T; error?: string }
-interface WasmExports {
+export interface Reply<T> { ok: boolean; result?: T; error?: string }
+export interface WasmExports {
   memory: WebAssembly.Memory;
   tbx_alloc: (len: number) => number;
   tbx_free: (ptr: number, len: number) => void;
   tbx_solve: (ptr: number, len: number) => number;
 }
 
+let compiled: Promise<WebAssembly.Module> | null = null;
 let wasm: Promise<WasmExports> | null = null;
 let nativeBroken = false;
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 
-function loadWasm(): Promise<WasmExports> {
-  wasm ??= (async () => {
+/** The solvers, compiled once. Each caller that keeps state makes its own instance from this. */
+export function solverModule(): Promise<WebAssembly.Module> {
+  compiled ??= (async () => {
     const res = await fetch(new URL('solvers.wasm', document.baseURI));
     if (!res.ok) throw new Error('The solver could not be loaded.');
-    const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
-    return instance.exports as unknown as WasmExports;
+    return WebAssembly.compile(await res.arrayBuffer());
   })();
+  compiled.catch(() => { compiled = null; });
+  return compiled;
+}
+
+function loadWasm(): Promise<WasmExports> {
+  wasm ??= (async () => (await WebAssembly.instantiate(await solverModule(), {})).exports as unknown as WasmExports)();
   wasm.catch(() => { wasm = null; });
   return wasm;
 }
 
-async function viaWasm(request: string): Promise<string> {
-  const x = await loadWasm();
+/** Hand a string to one of the solver's entry points and read back its reply. */
+export function callWasm(x: WasmExports, entry: (ptr: number, len: number) => number, request: string): string {
   const bytes = encoder.encode(request);
   const ptr = x.tbx_alloc(bytes.length);
   new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
-  const out = x.tbx_solve(ptr, bytes.length);
+  const out = entry(ptr, bytes.length);
   x.tbx_free(ptr, bytes.length);
   // the reply starts with its own length
   const len = new DataView(x.memory.buffer).getUint32(out, true);
   const text = decoder.decode(new Uint8Array(x.memory.buffer, out + 4, len));
   x.tbx_free(out, len + 4);
   return text;
+}
+
+async function viaWasm(request: string): Promise<string> {
+  const x = await loadWasm();
+  return callWasm(x, x.tbx_solve, request);
 }
 
 const inDesktopApp = () => '__TAURI_INTERNALS__' in window;

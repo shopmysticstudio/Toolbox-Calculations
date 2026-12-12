@@ -30,6 +30,9 @@ describe('units', () => {
     expect(parseQuantity('18 m3/h', 'flow', 'L/s').si).toBeCloseTo(0.005, 12);
     expect(parseQuantity('100 gpm', 'flow', 'L/s').si).toBeCloseTo(0.00630902, 8);
     expect(parseQuantity('10 ft/s', 'velocity', 'm/s').si).toBeCloseTo(3.048, 12);
+    expect(parseQuantity('90 km/h', 'velocity', 'm/s').si).toBeCloseTo(25, 12);
+    expect(parseQuantity('60 mph', 'velocity', 'm/s').si).toBeCloseTo(26.8224, 10);
+    expect(parseQuantity('100 kn', 'velocity', 'm/s').si).toBeCloseTo(51.4444, 3);
     expect(parseQuantity('1 cP', 'viscosity', 'mPa·s').si).toBeCloseTo(0.001, 12);
     expect(() => parseQuantity('3 m/s', 'flow', 'L/s')).toThrow(/velocity/);
   });

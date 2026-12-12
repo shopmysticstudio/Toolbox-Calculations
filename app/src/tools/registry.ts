@@ -8,6 +8,7 @@ import { rodFigure, rodUnits } from './rod/figure';
 import { blankRod, defaultRod, useRod, type RodDoc } from './rod/model';
 import { blankGearbox, defaultGearbox, useGearbox, type GearboxDoc } from './gearbox/model';
 import { blankPipes, defaultPipes, usePipes, type PipesDoc } from './pipes/model';
+import { blankFlow, defaultFlow, useFlow, type FlowDoc } from './flow/model';
 
 export interface KindDef {
   label: string;
@@ -50,6 +51,14 @@ export const KINDS: Partial<Record<ItemKind, KindDef>> = {
     store: usePipes,
     // the tool's drawing code and the solver are fetched only when a pipe network is exported or opened
     figure: async (doc, system) => (await import('./pipes/figure')).pipesFigureOf(doc as PipesDoc, system),
+  },
+  flow: {
+    label: '2D flow', icon: 'flow',
+    blank: blankFlow,
+    example: defaultFlow,
+    store: useFlow,
+    // runs a short, coarse simulation for the sheet
+    figure: async (doc, system) => (await import('./flow/figure')).flowFigureOf(doc as FlowDoc, system),
   },
 };
 

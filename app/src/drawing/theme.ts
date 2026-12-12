@@ -135,6 +135,27 @@ ${s} .p-grid { stroke: ${draft ? t.grid : '#222930'}; stroke-width: 1; } ${s} .p
 ${s} .p-ruler { fill: ${t.muted}; font-family: ${t.numFont}; font-size: 9.5px; }
 ${s} .p-th { fill: ${t.muted}; font-size: 9.5px; } ${s} .p-td { fill: ${t.text}; font-family: ${t.numFont}; font-size: 10.5px; } ${s} .p-tt { fill: ${t.text}; font-size: 11.5px; font-weight: 600; }
 ${s} .p-rule { stroke: ${t.ink}; stroke-width: .6; }
+${s} .f-tunnel { fill: none; stroke: ${draft ? t.ink : '#5a6673'}; stroke-width: 1; }
+${s} .f-wall { fill: none; stroke: ${draft ? t.ink : '#9fb0c0'}; stroke-width: 2; }
+${s} .f-hatch { fill: none; stroke: ${draft ? t.ink : '#6c7986'}; stroke-width: .8; }
+${s} .f-inlet path { fill: none; stroke: ${t.muted}; stroke-width: 1.1; }
+${s} .f-inlet text { fill: ${t.muted}; font-family: ${t.numFont}; font-size: 10.5px; }
+${s} .f-body { fill: ${draft ? t.paper : '#aab6c1'}; stroke: ${draft ? t.ink : '#10151a'}; stroke-width: ${draft ? 1.3 : 1}; stroke-linejoin: round; }
+${s} .f-shape[data-id] { cursor: move; }
+${s} .f-shape.sel .f-body { stroke: ${t.sel}; stroke-width: 1.8; }
+${s} .f-name { fill: ${draft ? t.text : '#d6dce2'}; font-size: 10.5px; filter: url(#f-tag-${draft ? 'draft' : 'cad'}); }
+${s} .f-force line { stroke-width: 1.8; fill: none; }
+${s} .f-force text { font-family: ${t.numFont}; font-size: 10.5px; ${draft ? 'font-weight: 600;' : ''} filter: url(#f-tag-${draft ? 'draft' : 'cad'}); }
+${s} .f-force.lift line { stroke: ${t.react}; } ${s} .f-force.lift path { fill: ${t.react}; } ${s} .f-force.lift text { fill: ${t.react}; }
+${s} .f-force.drag line { stroke: ${t.load}; } ${s} .f-force.drag path { fill: ${t.load}; } ${s} .f-force.drag text { fill: ${t.loadText}; }
+${s} .f-handles line { stroke: ${t.sel}; stroke-width: 1; stroke-dasharray: 3 3; }
+${s} .f-handles .turn { fill: ${t.paper}; stroke: ${t.sel}; stroke-width: 1.8; cursor: grab; }
+${s} .f-handles .corner { fill: ${t.sel}; stroke: ${t.paper}; stroke-width: 1; cursor: move; }
+${s} .f-sketch { fill: ${t.sel}; fill-opacity: .12; stroke: ${t.sel}; stroke-width: 1.4; stroke-dasharray: 5 4; stroke-linejoin: round; pointer-events: none; }
+${s} .f-sketch-close { fill: none; stroke: ${t.sel}; stroke-width: 1.4; pointer-events: none; }
+${s} .f-scale path { fill: none; stroke: ${t.muted}; stroke-width: 1; } ${s} .f-scale text { fill: ${t.muted}; font-family: ${t.numFont}; font-size: 10px; }
+${s} .f-stream path { fill: none; stroke: ${draft ? t.ink : '#ffffff'}; stroke-width: .6; stroke-opacity: .5; }
+${s} .f-ramp { stroke: ${t.ink}; stroke-width: .5; }
 ${s} .d-selected .p-pipe-case { stroke: ${t.sel}; }
 ${s} .d-selected.p-node, ${s} .d-selected.p-boundary, ${s} .d-selected.p-pump circle, ${s} .d-selected.p-valve path, ${s} .d-selected.p-tank .wall { stroke: ${t.sel}; stroke-width: 2.2; }
 ${s} .d-selected.p-lbl .p-tag { fill: ${t.sel}; }

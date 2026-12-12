@@ -1,0 +1,5 @@
+# The browser build of the solvers uses WebAssembly's vector instructions, which every
+# current browser and the desktop app's web view support. They make the flow simulation
+# several times faster.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

@@ -9,11 +9,16 @@ import { RodTool } from './tools/rod/RodTool';
 import { GearboxTool } from './tools/gearbox/GearboxTool';
 import { useGearboxUi } from './tools/gearbox/model';
 import { usePipesUi } from './tools/pipes/model';
+import { useFlowUi } from './tools/flow/model';
 import { KINDS, kindDef } from './tools/registry';
 
 const DRAWING_STYLE = drawingCss('cad');
 // newer tools arrive on demand, so they add nothing to startup
 const PipesTool = lazy(() => import('./tools/pipes/PipesTool'));
+const FlowTool = lazy(() => import('./tools/flow/FlowTool'));
+
+/** The frame alone, shown for the moment it takes a tool's code to arrive. */
+const Opening = ({ view }: { view: string }) => <Shell fileMenu={[]} ribbon={<div className="grp" />} left={null} viewLabel={view} viewport={<div className="canvas" />} right={<PanelHead title="Properties" />} status={<span>Opening…</span>} />;
 
 /** What a first-time user sees: one project holding the worked examples. */
 function seedProject(): Project {
@@ -36,6 +41,7 @@ function useToolBinding() {
     store.getState().load(item.doc);
     if (item.kind === 'gearbox') useGearboxUi.setState({ selection: null, camera: null, tool: 'select' });
     if (item.kind === 'pipes') usePipesUi.setState({ selection: null, camera: null, tool: 'select', pending: null });
+    if (item.kind === 'flow') useFlowUi.setState({ selection: null, camera: null, tool: 'select', sketch: [] });
     return store.subscribe((s, prev) => { if (s.doc !== prev.doc) useWorkspace.getState().syncActiveDoc(s.doc); });
     // rev changes when the project replaces the document from outside (rewind, switch, import)
   }, [activeId, rev, kind]);
@@ -59,7 +65,8 @@ export function App() {
     <>
       <style>{DRAWING_STYLE}</style>
       {kind === 'beam' ? <BeamTool /> : kind === 'gearbox' ? <GearboxTool /> : kind === 'rod' ? <RodTool />
-        : kind === 'pipes' ? <Suspense fallback={<Shell fileMenu={[]} ribbon={<div className="grp" />} left={null} viewLabel="Network" viewport={<div className="canvas" />} right={<PanelHead title="Properties" />} status={<span>Opening…</span>} />}><PipesTool /></Suspense> : <EmptyShell />}
+        : kind === 'pipes' ? <Suspense fallback={<Opening view="Network" />}><PipesTool /></Suspense>
+        : kind === 'flow' ? <Suspense fallback={<Opening view="Tunnel" />}><FlowTool /></Suspense> : <EmptyShell />}
     </>
   );
 }

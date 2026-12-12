@@ -57,6 +57,11 @@ const PATHS: Record<string, ReactNode> = {
   valve: <><path d="M3 5l7 5-7 5zM17 5l-7 5 7 5z" /><path d="M10 10V4M7.5 4h5" /></>,
   flip: <path d="M4 7h12l-3-3M16 13H4l3 3" />,
   fit: <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />,
+  circle: <circle cx="10" cy="10" r="6.5" />,
+  rect: <rect x="3.5" y="5.5" width="13" height="9" />,
+  airfoil: <path d="M2 11c2.2-4.2 7.5-5.4 16-1.2-8.6 1.8-13.6 2.6-16 1.2z" />,
+  outline: <><path d="M4.5 13.5l2-8 6-1.5 4 6.5-4.5 5z" /><path d="M4.5 13.5h.01M6.5 5.5h.01M12.5 4h.01M16.5 10.5h.01M12 15.5h.01" strokeWidth="2.6" /></>,
+  import: <path d="M10 3v9M6 8l4 4 4-4M4 14v3h12v-3" />,
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS | string }) {

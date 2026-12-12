@@ -19,3 +19,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# the flow tests march thousands of time steps: build them optimised
+[profile.test]
+opt-level = 3

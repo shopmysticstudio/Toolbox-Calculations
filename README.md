@@ -23,21 +23,46 @@ It is a Windows desktop app (Tauri); during development it also runs in a browse
   with Darcy–Weisbach friction, fitting losses, pump curves, check valves and closed valves. Checks
   velocity, lowest pressure, where each pump sits on its curve and its suction head. Pipes are
   coloured by velocity or pressure and the flow is shown moving.
+- **2D flow**: a wind or water tunnel seen from the side. Place cylinders, blocks and NACA wing
+  sections, draw an outline corner by corner or in one stroke, or import one (airfoil `.dat`,
+  lists of points, SVG, DXF). The flow is simulated as you watch and shown as speed, pressure or
+  vorticity with smoke lines; lift, drag, their coefficients and the vortex shedding frequency
+  are averaged for each shape. Wing sections also get airfoil theory at the real Reynolds number:
+  lift, drag and moment, the pressure along the chord, and the lift curve and drag polar.
 - **Output**: every tool exports an A4 drawing sheet (SVG or PNG) and prints a report (save as PDF
   from the print dialog). The gearbox adds a parts list (CSV) and animation (WebM); the pipe network
-  adds a results table (CSV).
+  adds a results table (CSV); 2D flow adds a picture and a video of the flow and the forces over
+  time (CSV).
 - Metric and inch units; number fields accept typed units such as `1.5 in` or `2 kN`.
 
 The ratings are simplified engineering checks for early sizing, not certified code calculations.
 Bearing load ratings are typical catalogue values.
 
+### What the flow simulation can and cannot say
+
+The simulation is two-dimensional and the forces are per unit of span. A grid resolves the layer
+of slowed fluid on a body only up to a Reynolds number of about 1.5 times the square of the
+body's length in cells (15 000 for a wing 100 cells long). Above that the simulation runs at that
+Reynolds number instead of the real one, and says so beside the results. Blunt shapes (cylinders,
+plates, blocks) change little with Reynolds number, so their drag and shedding frequency carry
+over; streamlined shapes show more drag and stall earlier than they would in the real stream.
+For wing sections the airfoil theory beside the simulation is the figure to use: it runs at the
+real Reynolds number, for attached flow.
+
+The solver is checked against the Schäfer–Turek channel benchmarks (steady: drag within 2.1 %;
+shedding at Reynolds 100: peak drag within 2.1 %, peak lift within 1 %, frequency within 1.1 %),
+and the airfoil theory against thin-airfoil lift, flat-plate boundary layers and measured section
+drag. See `crates/solvers/tests`.
+
 ## Layout
 
 ```
 packages/core   Calculation code with no UI: units, materials, sections, beam solver, rods,
-                gear geometry and rating, bearings, gearbox solver. Tested with vitest.
-crates/solvers  Numerical solvers in Rust, for the tools that simulate: a sparse linear solver and
-                the pipe network solver. Tested with cargo.
+                gear geometry and rating, bearings, gearbox solver, outlines (NACA sections,
+                airfoil, SVG and DXF readers), tunnel set-up. Tested with vitest.
+crates/solvers  Numerical solvers in Rust, for the tools that simulate: a sparse linear solver,
+                the pipe network solver, the 2D flow solver (lattice Boltzmann) and airfoil
+                theory (panel method with boundary layers). Tested with cargo.
 app             The interface (React, TypeScript, Vite).
 app/src-tauri   Desktop shell. Links the Rust solvers in and runs them natively.
 scripts         Playwright scripts that drive the running app end to end.
@@ -49,9 +74,13 @@ input fields.
 
 The simulation solvers are written in Rust and take and return JSON. The desktop app calls them
 natively through a Tauri command, off the window's thread. In a browser the same crate runs as
-WebAssembly (`app/public/solvers.wasm`, about 230 kB, fetched the first time a tool needs it). The
+WebAssembly (`app/public/solvers.wasm`, about 330 kB, fetched the first time a tool needs it). The
 bridge is `app/src/solver/index.ts`. The closed-form calculations (beams, rods, gears) stay in
 TypeScript: they take well under a millisecond and need no round trip.
+
+The flow simulation is the exception to the JSON round trip: it keeps its state between frames
+and hands the interface its velocity and pressure fields as views of its own memory, so it runs
+as WebAssembly (with SIMD) in the desktop app as well, at about 70 million cell updates a second.
 
 ## Running it
 
@@ -111,6 +140,10 @@ node scripts/gb-3d.cjs
 node scripts/pipes-e2e.cjs
 ```
 
+```bash
+node scripts/flow-e2e.cjs
+```
+
 The scripts use the dev server by default. To test a production build instead, run
 `pnpm --filter @tbx/app preview --port 4173` and set `TBX_URL=http://localhost:4173/`.
 `node scripts/perf.cjs` reports load time and the work done per drag step on that build.
@@ -132,4 +165,4 @@ push to `main`; download them from the run's artifacts.
 
 ## Planned
 
-Cross-sections from imported CAD (STEP, STL, DXF), and 2D flow around shapes.
+Cross-sections from imported CAD (STEP, STL, DXF).
